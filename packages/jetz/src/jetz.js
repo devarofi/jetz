@@ -295,6 +295,8 @@ function isPlainObject(val) {
     if (val === null || typeof val !== 'object' || Array.isArray(val)) return false;
     // null-prototype objects (Object.create(null)) have no constructor at all
     const ctor = val.constructor;
+    // object literals: skip the function-name string comparison
+    if (ctor === Object) return true;
     return ctor === undefined ? Object.getPrototypeOf(val) === null : ctor.name === 'Object';
 }
 
@@ -309,7 +311,11 @@ function isSpecialChild(val) {
 }
 
 function createElement(tag, ...args) {
-    const flattened = flatMap(args);
+    // Most calls have no nested arrays: skip the flattening pass and its allocations.
+    let flattened = args;
+    for (let i = 0; i < args.length; i++) {
+        if (Array.isArray(args[i])) { flattened = flatMap(args); break; }
+    }
     let attr = {};
     const children = [];
 
@@ -985,6 +991,8 @@ export function renderComponent(component, params = null) {
 	}
 	return result;
 }
+const whitespacePattern = /\s/;
+
 class JetzElement {
 	// element rendered
 	o;
@@ -1115,10 +1123,10 @@ class JetzElement {
 		// subtree that is being discarded, or it pins the whole detached tree
 		Jetz.unregisterRemount(this);
 		// conditional children (ifElse branches) hold references to their nodes
-		this.collectionConditionalChild.forEach(child => {
+		this._collectionConditionalChild?.forEach(child => {
 			if (typeof child?.disposeBindings === 'function') child.disposeBindings();
 		});
-		this.collectionConditionalChild = null;
+		this._collectionConditionalChild = null;
 	}
 	#atLifecycles(main) {
 		if (this.lifecycles?.onStart) {
@@ -1369,6 +1377,12 @@ class JetzElement {
 		if (child === null || child === undefined) return this;
 		if (children.length > 0) {
 			this.#appendChildren([child, ...children]);
+			return this;
+		}
+		// Fast path for static text, the most common child in large renders.
+		if (typeof child === 'string' && this.o !== undefined) {
+			warnStringifiedFunction(child);
+			if (this.renderPosition == 0) this.o.append(child);
 			return this;
 		}
 		let _child;
@@ -1741,6 +1755,11 @@ class JetzElement {
 					.filter(item => item != null && item !== false && item !== '');
 				this.#addClassClassification(values);
 			} else if (typeof value === 'string') {
+				// one token on a class-less element needs no split or classList
+				if (value !== '' && !whitespacePattern.test(value) && !this.o.hasAttribute('class')) {
+					this.o.className = value;
+					return this;
+				}
 				// split on any whitespace run, not just plain spaces: a multiline
 				// class string would otherwise hand classList.add a token that
 				// still contains a newline, which throws and aborts the render.
@@ -2725,6 +2744,41 @@ export class ListState extends Array {
 		}
 	}
 	/**
+	 * Finds the rows at both ends of the list that are already where they belong,
+	 * judged against the live DOM, so a small change in a large list only plans
+	 * the span that actually differs. Only single-element views are skipped.
+	 */
+	#unchangedEnds(parent, keyMap, newKeys) {
+		const values = this.values;
+		const nodeAt = (j, expected) => {
+			const entry = keyMap.get(newKeys[j]);
+			return entry !== undefined && entry.item === values[j]
+				&& entry.view instanceof JetzElement && entry.view.o === expected
+				? entry.view : null;
+		};
+		let start = 0;
+		let end = newKeys.length;
+		const head = [];
+		const tail = [];
+		let cursor = parent.o.firstChild;
+		let view;
+		while (start < end && cursor && (view = nodeAt(start, cursor))) {
+			head.push(view);
+			cursor = cursor.nextSibling;
+			start++;
+		}
+		const first = cursor;
+		let after = null;
+		cursor = parent.o.lastChild;
+		while (end > start && cursor && (view = nodeAt(end - 1, cursor))) {
+			tail.push(view);
+			after = cursor;
+			cursor = cursor.previousSibling;
+			end--;
+		}
+		return { start, end, head, tail, first, after };
+	}
+	/**
 	 * Resolves every item of a keyed refresh to the view that must represent it,
 	 * in list order, and marks the rows that can stay where they are: the longest
 	 * increasing run of previous DOM positions. Returns null when the sequence
@@ -2732,14 +2786,12 @@ export class ListState extends Array {
 	 * this parent — and the caller then falls back to the position-by-position
 	 * walk, so those cases keep their previous behaviour.
 	 */
-	#planOrder(parent, keyMap, newKeys) {
+	#planOrder(parent, keyMap, newKeys, { start, end, first, after }) {
 		const plan = [];
 		const reused = [];
-		const seen = new Set();
-		for (let j = 0; j < newKeys.length; j++) {
+		// keys are already known to be unique (checked by renderView)
+		for (let j = start; j < end; j++) {
 			const key = newKeys[j];
-			if (seen.has(key)) return null;
-			seen.add(key);
 			const item = this.values[j];
 			let entry = keyMap.get(key);
 			let retained = false;
@@ -2764,9 +2816,9 @@ export class ListState extends Array {
 		// Previous positions come from the DOM, not from keyMap insertion order:
 		// a mid-list insert leaves the map ordered by creation, not by placement.
 		const positionOf = new Map();
-		const body = parent.o.childNodes;
-		for (let i = 0; i < body.length; i++) {
-			if (!positionOf.has(body[i])) positionOf.set(body[i], i);
+		let position = 0;
+		for (let node = first; node && node !== after; node = node.nextSibling) {
+			positionOf.set(node, position++);
 		}
 		const positions = [];
 		for (const index of reused) {
@@ -2785,8 +2837,8 @@ export class ListState extends Array {
 	 * each placement only needs the node that follows it. Rows marked `keep` are
 	 * already correct relative to one another and are never touched.
 	 */
-	#relocate(parent, plan) {
-		let anchor = null;
+	#relocate(parent, plan, after = null) {
+		let anchor = after;
 		for (let j = plan.length - 1; j >= 0; j--) {
 			const { nodes, keep } = plan[j];
 			if (!keep) {
@@ -2846,7 +2898,9 @@ export class ListState extends Array {
 	renderView(refresh = false) {
 		// Keyed reconciliation path
 		if (this._useKeyedReconciliation && this._keyFn && refresh) {
-			if (this.#keysCollide(this.values.map(item => this._keyFn(item)))) {
+			const newKeys = this.values.map(item => this._keyFn(item));
+			const newKeySet = new Set(newKeys);
+			if (newKeySet.size !== newKeys.length) {
 				// duplicate keys cannot live in the 1:1 key map; degrade to the
 				// classic full refresh instead of dropping rows
 				this.#disableKeyed();
@@ -2856,9 +2910,6 @@ export class ListState extends Array {
 			this._keyMaps.forEach((keyMap, parentIdx) => {
 				const parent = this.parentElement[parentIdx];
 				if (!parent || !parent.o) return;
-				const newKeys = this.values.map(item => this._keyFn(item));
-				const newKeySet = new Set(newKeys);
-
 				// 1. Detect how many old keys survive into the new set
 				let retainedCount = 0;
 				for (const [key] of keyMap) {
@@ -2912,10 +2963,14 @@ export class ListState extends Array {
 				}
 				// Minimal moves: keep the longest run of rows that is already in the
 				// right relative order and relocate only the rest.
-				const plan = this.#planOrder(parent, keyMap, newKeys);
+				const span = this.#unchangedEnds(parent, keyMap, newKeys);
+				const plan = this.#planOrder(parent, keyMap, newKeys, span);
 				if (plan) {
-					this.#relocate(parent, plan);
-					this.views[parentIdx] = plan.map(part => part.view);
+					this.#relocate(parent, plan, span.after);
+					const views = span.head;
+					for (let j = 0; j < plan.length; j++) views.push(plan[j].view);
+					for (let j = span.tail.length - 1; j >= 0; j--) views.push(span.tail[j]);
+					this.views[parentIdx] = views;
 					return;
 				}
 				// Add/reorder items
@@ -3430,9 +3485,11 @@ function touchRow(row) {
  * Conflicting values are collected into arrays; array values are concatenated.
  */
 function mergeObject(obj1, ...obj2) {
-	const sources = [obj1, ...obj2].filter(src => src != null && typeof src === 'object');
 	var newObj = {};
-	for (const obj of sources) {
+	// index -1 is obj1: walked in place, without building a filtered copy
+	for (let s = -1; s < obj2.length; s++) {
+		const obj = s < 0 ? obj1 : obj2[s];
+		if (obj == null || typeof obj !== 'object') continue;
 		for (const prop in obj) {
 			if (Object.hasOwnProperty.call(obj, prop) && prop !== '__proto__') {
 				const key = normalizeAttributeName(prop);
@@ -3966,7 +4023,11 @@ const derivedState = new State(initialValue, {
 			_deps.forEach(dep => dep.subscribe(scheduleTrack));
 		}
 
-		derivedState.value = result;
+		// An unchanged primitive has nothing to repaint or announce. Objects and
+		// functions always notify: they may have been mutated in place.
+		const unchanged = (result === null || (typeof result !== 'object' && typeof result !== 'function'))
+			&& Object.is(result, derivedState.peek());
+		if (!unchanged) derivedState.value = result;
 		return result;
 	};
 
