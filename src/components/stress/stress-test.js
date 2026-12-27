@@ -156,40 +156,15 @@ const stringTick = stateOf(0);
 const isBusy = stateOf(false);
 
 const stats = stateOf({
-    buildMs: 0,   // generating the dataset
-    loadMs: 0,    // first render of a freshly loaded dataset
-    mountMs: 0,   // initial Jetz.mount
-    lastMs: 0,    // last page change
-    avgMs: 0,     // aggregates over the recorded page changes
-    minMs: 0,
-    maxMs: 0,
-    p95Ms: 0,
-    changes: 0,
-    updateMs: 0,  // last single-cell reactive update
-    bulkMs: 0,    // last batch update across every row
-    stringMs: 0,  // last one-write fan-out across every row's tagged string
-    domRows: 0,   // <tr> currently attached to the tbody
+    buildMs: 0,       // generating the dataset
+    domRows: 0,       // <tr> currently attached to the tbody
     heapMb: 0,
-    // defer(): paint-aware scheduling of the heavy interactions
-    deferOps: 0,      // deferred tasks completed
     deferLabel: "—",  // label of the last deferred task
     deferMs: 0        // click → task start: the frame defer() waited out
 });
 
-const sweep = stateOf({
-    running: false,
-    rounds: 1,
-    pages: 0,
-    progress: 0,
-    totalMs: 0,
-    avgMs: 0,
-    maxMs: 0,
-    p95Ms: 0,
-    pps: 0
-});
+const sweepRunning = stateOf(false);
 const sweepAbort = stateOf(false);
-/** Mutable sample buffer; `stats` holds the derived view of it. */
-const timings = [];
 
 /** Sort comparators. Use rawOf for untracked reads so the pipeline doesn't pin rows. */
 const COMPARATORS = {
@@ -202,33 +177,60 @@ const COMPARATORS = {
     status: (a, b) => rawOf(a).status.localeCompare(rawOf(b).status)
 };
 
-function summarize(values) {
-    if (values.length === 0) return { avg: 0, min: 0, max: 0, p95: 0 };
+const OPS = [
+    ["page", "Page change", () => "swap every row on the page"],
+    ["row", "Single row update", () => "one row write"],
+    ["all", "Update all rows", () => `one write per row, ${numberFormat(datasetSize.value)} rows`],
+    ["string", "Reactive string", () => `one write → ${numberFormat(stats.domRows.value)} row strings`],
+    ["view", "Sort / filter", () => "re-run over the whole dataset"]
+];
+const MAX_SAMPLES = 30;
+const results = Object.fromEntries(OPS.map(([key]) => [key, {
+    samples: [], js: stateOf("—"), painted: stateOf("—"), worst: stateOf("—"), count: stateOf(0)
+}]));
+const benchRunning = stateOf(false);
+const sweepInfo = stateOf("Not run yet.");
+
+/** Nearest-rank quantile of a list of numbers. */
+const quantile = (values, q) => {
     const sorted = values.slice().sort((a, b) => a - b);
-    const total = sorted.reduce((sum, value) => sum + value, 0);
-    const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))];
-    return {
-        avg: +(total / sorted.length).toFixed(2),
-        min: +sorted[0].toFixed(2),
-        max: +sorted[sorted.length - 1].toFixed(2),
-        p95: +p95.toFixed(2)
-    };
+    return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] ?? 0;
+};
+
+/** Resolves after the browser has had the chance to render the current frame. */
+const nextPaint = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
+function publish(key) {
+    const result = results[key];
+    const column = name => result.samples.map(sample => sample[name]);
+    const any = result.samples.length > 0;
+    result.js.value = any ? msLabel(quantile(column("js"), 0.5)) : "—";
+    result.painted.value = any ? msLabel(quantile(column("painted"), 0.5)) : "—";
+    result.worst.value = any ? msLabel(quantile(column("painted"), 1)) : "—";
+    result.count.value = result.samples.length;
 }
 
-function refreshTimingStats() {
-    const summary = summarize(timings);
-    stats.avgMs.value = summary.avg;
-    stats.minMs.value = summary.min;
-    stats.maxMs.value = summary.max;
-    stats.p95Ms.value = summary.p95;
-    stats.changes.value = timings.length;
+/**
+ * Runs `task` now and records two times: the script alone, and until the frame
+ * showing its result has been rendered (style, layout and paint included).
+ */
+async function measure(key, task) {
+    const startedAt = performance.now();
+    task();
+    const js = performance.now() - startedAt;
+    await nextPaint();
+    const { samples } = results[key];
+    samples.push({ js, painted: performance.now() - startedAt });
+    if (samples.length > MAX_SAMPLES) samples.shift();
+    publish(key);
 }
 
-function recordPageTiming(ms) {
-    timings.push(ms);
-    if (timings.length > 4000) timings.splice(0, timings.length - 4000);
-    stats.lastMs.value = +ms.toFixed(2);
-    refreshTimingStats();
+function resetMetrics() {
+    for (const [key] of OPS) {
+        results[key].samples.length = 0;
+        publish(key);
+    }
+    sweepInfo.value = "Not run yet.";
 }
 
 function refreshDomStats() {
@@ -248,23 +250,9 @@ function loadDataset(size) {
     // Replace the lazy dataset's value
     dataset.value = rows;
     selectedCount.value = 0;
-    timings.length = 0;
     stats.buildMs.value = +buildMs.toFixed(2);
-    stats.lastMs.value = 0;
-    stats.updateMs.value = 0;
-    stats.bulkMs.value = 0;
-    stats.stringMs.value = 0;
-    sweep.totalMs.value = 0;
-    sweep.avgMs.value = 0;
-    sweep.maxMs.value = 0;
-    sweep.p95Ms.value = 0;
-    sweep.pps.value = 0;
-    sweep.progress.value = 0;
-
-    const renderStart = performance.now();
+    resetMetrics();
     dataVersion.value++;               // invalidates the pipeline -> rows.set(slice)
-    stats.loadMs.value = +(performance.now() - renderStart).toFixed(2);
-    refreshTimingStats();
     datasetSize.value = wanted;
     sizeInput.value = String(wanted);
     return wanted;
@@ -389,14 +377,6 @@ const rangeLabel = computed(() => filteredCount.value === 0
     ? "0 rows"
     : `Showing ${numberFormat(rangeStart.value)}–${numberFormat(rangeEnd.value)} of ${numberFormat(filteredCount.value)}`);
 const domRowsLabel = computed(() => `${numberFormat(stats.domRows.value)} rows in DOM`);
-const lastMsLabel = computed(() => msLabel(stats.lastMs.value));
-const avgMsLabel = computed(() => msLabel(stats.avgMs.value));
-const minMsLabel = computed(() => msLabel(stats.minMs.value));
-const maxMsLabel = computed(() => msLabel(stats.maxMs.value));
-const p95MsLabel = computed(() => msLabel(stats.p95Ms.value));
-const updateMsLabel = computed(() => msLabel(stats.updateMs.value));
-const bulkMsLabel = computed(() => msLabel(stats.bulkMs.value));
-const stringMsLabel = computed(() => msLabel(stats.stringMs.value));
 const heapLabel = computed(() => stats.heapMb.value ? `${stats.heapMb.value} MB` : "n/a");
 const selectionLabel = computed(() => `${numberFormat(selectedCount.value)} selected`);
 
@@ -407,7 +387,7 @@ const selectionLabel = computed(() => `${numberFormat(selectedCount.value)} sele
 // There is exactly one place where reactive data reaches the DOM: the pipeline
 // effect above calls `rows.set(slice)`, which keyed-reconciles the tbody. Every
 // page change, sort, filter and dataset swap flows through it, so the timings
-// recorded in `gotoPage()` / `runSweep()` cover the whole pipeline.
+// recorded by `measure()` and `runSweep()` cover the whole pipeline.
 
 /* -------------------------------------------------------------------------- */
 /* 5. Interactions                                                             */
@@ -427,20 +407,17 @@ function deferHeavy(label, task) {
     const startedAt = performance.now();
     defer(() => {
         const paintMs = performance.now() - startedAt;
-        task();
+        if (/sort|filter|per page|search/.test(label)) measure("view", task);
+        else task();
         // written after the task: a dataset swap inside it resets its own stats
         stats.deferLabel.value = label;
         stats.deferMs.value = +paintMs.toFixed(2);
-        stats.deferOps.value += 1;
     }, { loadingState: isBusy });
 }
 
-/** Page change + measurement of everything it triggers (data -> DOM). */
-function gotoPage(target, { measure = true } = {}) {
+function gotoPage(target) {
     const next = clampPage(Number(target) || 1);
-    const startedAt = performance.now();
-    page.setState(next);
-    if (measure) recordPageTiming(performance.now() - startedAt);
+    measure("page", () => page.setState(next));
     return next;
 }
 
@@ -463,65 +440,43 @@ function applyJump() {
     jumpText.setState(String(gotoPage(parsed)));
 }
 
-/** Fine-grained update: bump the row's version signal via touchRow(). */
-function bumpRow(row) {
-    const startedAt = performance.now();
-    const r = rawOf(row);
-    r.score = r.score + 1;
-    touchRow(row);  // triggers row re-render
-    stats.updateMs.value = +(performance.now() - startedAt).toFixed(2);
+/** Fine-grained update: change one row, then bump its version signal. */
+function updateRow(row, change) {
+    return measure("row", () => {
+        change(rawOf(row));
+        touchRow(row);
+    });
 }
 
-function cycleStatus(row) {
-    const startedAt = performance.now();
-    const r = rawOf(row);
-    const next = (STATUSES.indexOf(r.status) + 1) % STATUSES.length;
-    r.status = STATUSES[next];
-    touchRow(row);
-    stats.updateMs.value = +(performance.now() - startedAt).toFixed(2);
-}
-
-function toggleRow(row) {
-    const startedAt = performance.now();
-    const r = rawOf(row);
+const bumpRow = row => updateRow(row, r => { r.score += 1; });
+const cycleStatus = row => updateRow(row, r => {
+    r.status = STATUSES[(STATUSES.indexOf(r.status) + 1) % STATUSES.length];
+});
+const toggleRow = row => updateRow(row, r => {
     r.selected = !r.selected;
     selectedCount.value += r.selected ? 1 : -1;
     selectionVersion.value += 1;
-    touchRow(row);
-    stats.updateMs.value = +(performance.now() - startedAt).toFixed(2);
-}
+});
 
 /** One write per row, flushed as a single batch. */
 function bumpAllScores() {
-    const startedAt = performance.now();
-    batch(() => {
-        const data = dataset.value;
-        for (const row of data) {
-            const r = rawOf(row);
-            r.score = r.score + 1;
+    return measure("all", () => batch(() => {
+        for (const row of dataset.value) {
+            rawOf(row).score += 1;
+            touchRow(row);
         }
-        for (const row of data) touchRow(row);
-    });
-    stats.bulkMs.value = +(performance.now() - startedAt).toFixed(2);
+    }));
 }
 
-/**
- * One state write → every visible row's tagged string re-renders. The timing is
- * the pure fan-out cost of the interpolation path (N row strings flushing from
- * a single write), independent of which cells are bound to the same state.
- */
+/** One state write → every visible row's tagged string re-renders. */
 function pulseStrings() {
-    const startedAt = performance.now();
-    stringTick.value += 1;
-    stats.stringMs.value = +(performance.now() - startedAt).toFixed(2);
+    return measure("string", () => { stringTick.value += 1; });
 }
 
 function clearSelection() {
     if (selectedCount.getValue() === 0) return;
-    const startedAt = performance.now();
     batch(() => {
-        const data = dataset.value;
-        for (const row of data) {
+        for (const row of dataset.value) {
             const r = rawOf(row);
             if (!r.selected) continue;
             r.selected = false;
@@ -530,78 +485,50 @@ function clearSelection() {
         selectedCount.value = 0;
         selectionVersion.value += 1;
     });
-    stats.bulkMs.value = +(performance.now() - startedAt).toFixed(2);
 }
 
-function resetMetrics() {
-    timings.length = 0;
-    stats.lastMs.value = 0;
-    refreshTimingStats();
-    sweep.progress.value = 0;
-    sweep.totalMs.value = 0;
-    sweep.avgMs.value = 0;
-    sweep.maxMs.value = 0;
-    sweep.p95Ms.value = 0;
-    sweep.pps.value = 0;
-}
-
-/**
- * Walks every page `rounds` times, timing each page render. Work is chunked
- * into animation frames so the browser stays responsive (and so the numbers
- * reflect real, non-blocking page changes instead of one frozen task).
- */
-function runSweep(rounds = 1) {
-    if (sweep.running.value) return;
-    const totalPages = pageCount.value;
-    if (totalPages < 2) {
-        sweep.avgMs.value = 0;
-        return;
+/** Every operation: 2 warm-up runs, then 10 measured ones, one per frame. */
+async function runBenchmark() {
+    if (benchRunning.getValue() || sweepRunning.getValue()) return;
+    benchRunning.value = true;
+    const tasks = {
+        page: () => gotoPage(visiblePage.getValue() === 1 ? 2 : 1),
+        row: () => rows.values[0] && bumpRow(rows.values[0]),
+        all: bumpAllScores,
+        string: pulseStrings,
+        view: () => measure("view", () => toggleSort("score"))
+    };
+    try {
+        for (const [key] of OPS) {
+            for (let run = 0; run < 12; run++) {
+                if (run === 2) results[key].samples.length = 0;
+                tasks[key]();
+                await nextPaint();
+                await nextPaint();
+            }
+        }
+    } finally {
+        batch(() => { sortKey.value = "id"; sortDir.value = "asc"; });
+        benchRunning.value = false;
     }
-    const samples = [];
-    const startedAt = performance.now();
-    const total = totalPages * rounds;
-    let done = 0;
+}
 
+/** Walks up to 100 pages, one per painted frame, as a user paging through would. */
+async function runSweep() {
+    if (sweepRunning.getValue() || benchRunning.getValue()) return;
+    sweepRunning.value = true;
     sweepAbort.value = false;
-    sweep.running.value = true;
-    sweep.rounds.value = rounds;
-    sweep.pages.value = total;
-    sweep.progress.value = 0;
-
-    const finish = () => {
-        const wall = performance.now() - startedAt;
-        const summary = summarize(samples);
-        sweep.totalMs.value = +wall.toFixed(0);
-        sweep.avgMs.value = summary.avg;
-        sweep.maxMs.value = summary.max;
-        sweep.p95Ms.value = summary.p95;
-        sweep.pps.value = samples.length ? +((samples.length / wall) * 1000).toFixed(1) : 0;
-        sweep.running.value = false;
-        timings.push(...samples);
-        if (timings.length > 4000) timings.splice(0, timings.length - 4000);
-        refreshTimingStats();
-    };
-
-    const step = () => {
-        const frameStart = performance.now();
-        while (done < total && !sweepAbort.value && performance.now() - frameStart < 12) {
-            const target = (done % totalPages) + 1;
-            const pageStart = performance.now();
-            page.setState(target);
-            samples.push(performance.now() - pageStart);
-            done++;
-        }
-        sweep.progress.value = Math.round((done / total) * 100);
-
-        if (sweepAbort.value || done >= total) {
-            if (sweepAbort.value) sweep.progress.value = Math.round((done / total) * 100);
-            finish();
-            return;
-        }
-        requestAnimationFrame(step);
-    };
-
-    requestAnimationFrame(step);
+    const total = Math.min(100, pageCount.value);
+    const samples = [];
+    for (let target = 1; target <= total && !sweepAbort.getValue(); target++) {
+        const startedAt = performance.now();
+        page.setState(target);
+        await nextPaint();
+        samples.push(performance.now() - startedAt);
+        sweepInfo.value = `${samples.length} / ${total} pages · median ${msLabel(quantile(samples, 0.5))}`
+            + ` · p95 ${msLabel(quantile(samples, 0.95))} · worst ${msLabel(quantile(samples, 1))}`;
+    }
+    sweepRunning.value = false;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -629,18 +556,6 @@ function statCard(label, value, hint) {
     ];
     if (hint != null) children.push(div(css`text-[11px] text-slate-500`, hint));
     return div(css`rounded-lg bg-slate-950/50 px-3 py-2 ring-1 ring-inset ring-white/10`, ...children);
-}
-
-/**
- * A titled category of stat cards, so results are arranged by what produced
- * them (dataset context, button-driven tests, sweep benchmark) instead of one
- * flat grid mixing all three.
- */
-function cardGroup(title, cards, grid = "sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5") {
-    return section(css`mt-3`,
-        div(css`${LABEL} mb-2`, title),
-        div(css`grid gap-2 ${grid}`, ...cards)
-    );
 }
 
 function Header() {
@@ -830,90 +745,75 @@ function PaginationBar() {
     );
 }
 
-function StatsPanel() {
-    return section(css`${PANEL}`,
-        div(css`flex flex-wrap items-center justify-between gap-2`,
-            div(css`${LABEL}`, "Metrics by category"),
-            div(css`flex flex-wrap items-center gap-2`,
-                button(css`${BTN}`, { onclick: () => deferHeavy("bulk update", bumpAllScores) }, "Bump every score (+1)"),
-                button(css`${BTN}`, { onclick: pulseStrings }, "Pulse strings"),
-                button(css`${BTN}`, { onclick: resetMetrics }, "Reset metrics")
-            )
+function ResultRow([key, name, hint]) {
+    const result = results[key];
+    const number = css`px-3 py-2 text-right tabular-nums`;
+    return tr(
+        td(css`px-3 py-2`,
+            div(css`font-medium text-slate-100`, name),
+            div(css`text-xs text-slate-400`, computed(hint))
         ),
-        // Context: what is loaded and rendered right now.
-        cardGroup("Dataset & DOM", [
-            statCard("Rows loaded", totalLabel, computed(() => `build ${msLabel(stats.buildMs.value)}`)),
-            statCard("Rows after filter", filteredLabel, computed(() => `${numberFormat(pageCount.value)} pages · ${numberFormat(pageSize.value)}/page`)),
-            statCard("Rows in DOM", computed(() => numberFormat(stats.domRows.value)), computed(() => `first render ${msLabel(stats.loadMs.value)}`)),
-            statCard("Selection", selectionLabel, "click a row to toggle"),
-            statCard("JS heap", heapLabel, "Chrome only")
-        ]),
-        // Results of the manual, button-triggered tests in this panel and in
-        // the grid's pagination bar — each card is written by its button.
-        cardGroup("Button test results", [
-            statCard("Last page change", lastMsLabel, computed(() => `${numberFormat(stats.changes.value)} samples`)),
-            statCard("Average page change", avgMsLabel, computed(() => `min ${msLabel(stats.minMs.value)}`)),
-            statCard("p95 / max", computed(() => `${msLabel(stats.p95Ms.value)} / ${msLabel(stats.maxMs.value)}`), computed(() => `mount ${msLabel(stats.mountMs.value)}`)),
-            statCard("Single row update", updateMsLabel, "row state write → DOM"),
-            statCard("Batch all rows", bulkMsLabel, "one state write per row"),
-            statCard("Reactive string", stringMsLabel, computed(() => `one write → ${numberFormat(stats.domRows.value)} row strings`))
-        ]),
-        // Paint-aware scheduling: the chips and buttons above run their heavy
-        // write through defer(), so these cards time the deferral itself.
-        cardGroup("Deferred tasks (defer)", [
-            statCard("Indicator", computed(() => isBusy.value ? "on — task pending" : "off"), "loadingState signal"),
-            statCard("Paint gap", computed(() => msLabel(stats.deferMs.value)), "click → task start"),
-            statCard("Deferred tasks", computed(() => numberFormat(stats.deferOps.value)), computed(() => `last: ${stats.deferLabel.value}`)),
-            statCard("Last task", computed(() => stats.deferLabel.value), "label passed to defer()")
-        ])
+        td(css`px-3 py-2 text-right tabular-nums text-base font-semibold text-emerald-300`, result.painted),
+        td(number, result.worst),
+        td(number, result.js),
+        td(number, result.count)
     );
 }
 
-function SweepPanel() {
+function ResultsPanel() {
+    const busy = computed(() => benchRunning.value || sweepRunning.value);
     return section(css`${PANEL}`,
         div(css`flex flex-wrap items-center justify-between gap-2`,
             div(
-                div(css`${LABEL}`, "Full sweep benchmark"),
-                p(css`mt-1 text-xs text-slate-400`,
-                    "Visits every page of the current filter and times each render — the worst case for the keyed reconciler."
-                )
+                div(css`text-base font-semibold text-slate-100`, "Results"),
+                p(css`text-xs text-slate-400`, "Lower is better. “Until painted” includes layout and paint, and can include up to one frame of waiting.")
             ),
             div(css`flex flex-wrap items-center gap-2`,
-                button(css`${BTN}`, { disabled: sweep.running, onclick: () => runSweep(1) }, "Sweep ×1"),
-                button(css`${BTN}`, { disabled: sweep.running, onclick: () => runSweep(3) }, "Sweep ×3"),
-                button(css`${BTN}`, { disabled: computed(() => !sweep.running.value), onclick: () => { sweepAbort.value = true; } }, "Abort")
+                button(css`${BTN_ACTIVE}`, { disabled: busy, onclick: runBenchmark }, "Run benchmark"),
+                button(css`${BTN}`, { onclick: bumpAllScores }, "Update all rows"),
+                button(css`${BTN}`, { onclick: pulseStrings }, "Pulse strings"),
+                button(css`${BTN}`, { onclick: resetMetrics }, "Reset")
             )
         ),
-        div(css`mt-3 h-2 overflow-hidden rounded-full bg-slate-800`,
-            div(css`h-2 rounded-full bg-emerald-400`, { style: { width: () => `${sweep.progress.value}%` } },)
+        div(css`mt-3 overflow-x-auto`,
+            table(css`w-full text-sm text-slate-300`,
+                thead(css`text-xs text-slate-400`,
+                    tr(...["Operation", "Until painted (median)", "Worst", "Script only (median)", "Samples"]
+                        .map((title, index) => th(css`${index ? "px-3 py-2 text-right" : "px-3 py-2 text-left"}`, title)))
+                ),
+                tbody(css`divide-y divide-white/10`, ...OPS.map(ResultRow))
+            )
         ),
-        // Results of the automated sweep benchmark — kept apart from the
-        // button-driven cards above so each category reads on its own.
-        cardGroup("Sweep results", [
-            statCard("Progress", computed(() => `${sweep.progress.value}%`), computed(() => `${numberFormat(sweep.pages.value)} page changes`)),
-            statCard("Wall time", computed(() => `${Math.round(sweep.totalMs.value)} ms`), computed(() => `${sweep.rounds.value} round(s)`)),
-            statCard("Average", computed(() => msLabel(sweep.avgMs.value))),
-            statCard("p95 / max", computed(() => `${msLabel(sweep.p95Ms.value)} / ${msLabel(sweep.maxMs.value)}`)),
-            statCard("Pages / second", computed(() => sweep.pps.value ? numberFormat(sweep.pps.value) : "—"))
-        ], "sm:grid-cols-2 lg:grid-cols-5")
+        div(css`mt-3 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3 text-xs text-slate-300`,
+            button(css`${BTN}`, { disabled: busy, onclick: runSweep }, "Sweep 100 pages"),
+            button(css`${BTN}`, { disabled: computed(() => !sweepRunning.value), onclick: () => { sweepAbort.value = true; } }, "Abort"),
+            span(sweepInfo)
+        ),
+        div(css`mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-6`,
+            statCard("Rows loaded", totalLabel, computed(() => `build ${msLabel(stats.buildMs.value)}`)),
+            statCard("Rows after filter", filteredLabel),
+            statCard("Selection", selectionLabel, "click a row"),
+            statCard("JS heap", heapLabel, "Chrome only"),
+            statCard("Paint gap", computed(() => msLabel(stats.deferMs.value)), "defer(): click → task"),
+            statCard("Last task", computed(() => stats.deferLabel.value), "run through defer()")
+        )
     );
 }
 
 function Footer() {
     return footer(css`flex flex-wrap items-center justify-between gap-2 pb-2 text-[11px] text-slate-500`,
         small("Reactive pieces: stateOf · computed · effect · listOf · keyed loop · tagged templates — see the Jetz README for the full API."),
-        small("Open DevTools ▸ Performance while sweeping to see layout/paint cost per page.")
+        small("For absolute numbers, close other tabs and compare runs from the same machine.")
     );
 }
 
 function App() {
     return main(css`mx-auto flex max-w-7xl flex-col gap-4 p-4 md:p-6`,
         Header(),
+        ResultsPanel(),
         Toolbar(),
-        StatsPanel(),
         Grid(),
         PaginationBar(),
-        SweepPanel(),
         Footer()
     );
 }
@@ -931,24 +831,10 @@ Jetz.style(`
     ::-webkit-scrollbar-thumb { background: rgba(143, 168, 185, 0.35); border-radius: 9999px; }
 `);
 
-const mountStart = performance.now();
 Jetz.use(new JetzDevtools());
 Jetz.mount(App, "#app");
-stats.mountMs.value = +(performance.now() - mountStart).toFixed(2);
 
 // Run the pipeline after the table is attached so its first list update renders
 // directly into the mounted grid.
-const initialRenderStart = performance.now();
 startPipeline();
-stats.loadMs.value = +(performance.now() - initialRenderStart).toFixed(2);
 refreshDomStats();
-
-console.table({
-    dataset: datasetSize.getValue(),
-    "rows per page": pageSize.getValue(),
-    pages: pageCount.getValue(),
-    "rows in DOM": stats.domRows.getValue(),
-    "dataset build (ms)": stats.buildMs.getValue(),
-    "first render (ms)": stats.loadMs.getValue(),
-    "mount (ms)": stats.mountMs.getValue()
-});

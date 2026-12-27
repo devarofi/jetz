@@ -149,7 +149,7 @@ const probe = () => page.evaluate(() => {
 		stressTitle: document.title,
 		stressTable: document.querySelector('#app table') !== null,
 		stressDevtools: document.querySelector('[data-jetz-devtools]') !== null,
-		stressRows: document.querySelectorAll('#app table tbody tr').length,
+		stressRows: document.querySelectorAll('#grid-body tr').length,
 		stressFirstRowId: document.querySelector('#grid-body tr td')?.textContent.trim() ?? '',
 		stressUndefinedCells: [...document.querySelectorAll('#grid-body td')]
 			.filter(cell => cell.textContent.trim() === 'undefined').length,
@@ -664,7 +664,7 @@ assert('/ the light theme is byte-for-byte the documented colour', keyboarded.th
 // the stress test ships as its own document because it mounts itself into #app
 section('/stress.html: benchmark page');
 const stress = await open('/stress.html');
-assert('/stress.html serves its own title', stress.stressTitle, 'Jetz Stress Test - 50.000 Reactive Rows');
+assert('/stress.html serves its own title', stress.stressTitle, 'Jetz Stress Test - Reactive Table');
 assert('/stress.html keeps DevTools opt-in by default', stress.stressDevtools, false);
 assertTrue('/stress.html mounts the reactive grid', stress.stressTable);
 assertTrue('/stress.html renders a page of rows', stress.stressRows > 0);
