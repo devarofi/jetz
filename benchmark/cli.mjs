@@ -94,7 +94,16 @@ const binary = [
 if (!binary) fail('No Chromium browser found. Pass --browser=PATH.');
 
 if (!args['no-build']) {
-    execFileSync(process.execPath, ['build.mjs', '--release'], { cwd: here, stdio: ['ignore', 'ignore', 'inherit'] });
+    try {
+        execFileSync(process.execPath, ['build.mjs', '--release'], { cwd: here, stdio: ['ignore', 'ignore', 'pipe'] });
+    } catch (error) {
+        const output = String(error.stderr ?? error.message);
+        if (/another platform|could not be found|Cannot find (module|package)/.test(output)) {
+            fail('Build failed: benchmark/node_modules is missing or was installed on another OS '
+                + '(for example WSL or Docker).\nDelete benchmark/node_modules, then run "npm ci" in this shell.');
+        }
+        fail(output);
+    }
 }
 
 // Cross-origin isolation gives performance.now() microsecond resolution.
@@ -173,7 +182,12 @@ async function runArm(arm) {
     } finally {
         socket?.close();
         const exited = new Promise(done => chrome.once('exit', done));
-        if (chrome.kill()) await Promise.race([exited, sleep(5000)]);
+        if (chrome.kill()) {
+            // cleared afterwards, so a finished run does not wait out the timer
+            let timer;
+            await Promise.race([exited, new Promise(done => { timer = setTimeout(done, 5000); })]);
+            clearTimeout(timer);
+        }
         try {
             rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
         } catch { /* Windows may still hold a lock: leave it in the temp dir */ }

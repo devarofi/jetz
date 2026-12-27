@@ -119,6 +119,13 @@ export async function sampleOp(op, measureEl, reset = null, samples = config.sam
     const passes = samples + config.warmup;
     for (let i = 0; i < passes; i++) {
         if (reset) await reset();
+        // Start every sample from a collected heap, so one arm's garbage is not
+        // billed to whichever sample the collector happens to interrupt. Only
+        // where window.gc() is exposed (the headless runners).
+        if (globalThis.gc) {
+            globalThis.gc();
+            await taskYield();
+        }
         const sample = await timeOp(op, measureEl);
         if (i >= config.warmup) runs.push(sample);
     }

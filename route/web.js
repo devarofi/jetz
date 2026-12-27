@@ -101,6 +101,7 @@ export let routeWeb = [
         ],
     }),
     route('aetheria-ui', titled(AetheriaDocs, "Aetheria UI", "Browse the glassmorphic Aetheria component system built with Jetz.", "/aetheria-ui")),
+    route('landing', titled(Landing, "Landing", "A full-page storefront template built with Jetz: hero, product cards and a shopping cart.", "/landing")),
     route('grid', titled(SampleGrid, "Sample DataGrid", "Explore a sample data grid implementation with Jetz.", "/grid")),
     route('my', titled(KanbanPage, "Try Jetz", "Try Jetz in a browser-based environment and explore a small, interactive app built with the framework.", "/my")),
     route('open-todo', titled(ToDo, "Tasks", "Manage tasks and work items with Jetz using a lightweight, reactive to-do interface.", "/open-todo")),

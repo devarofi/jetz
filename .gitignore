@@ -3,3 +3,5 @@ dist
 test/smoke/out
 .qoder
 .vitest
+
+benchmark/results/
