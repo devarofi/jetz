@@ -55,6 +55,21 @@ and the ratios shift (typically all three frameworks look worse against raw DOM 
 Rank order and the shape of the fine-grained ops are stable across both. Quote one environment at a
 time, and note which it was.
 
+### CLI: `npm run bench:cli`
+
+Builds, serves and runs in one command (Node 22+). Each arm gets a fresh browser, in a random order
+every round, and the table shows the median with the middle 50% of samples.
+
+```bash
+npm run bench:cli -- --help
+npm run bench:cli -- --arms=jetz,vanilla --ops=swap10k,select10k --throttle=4
+npm run bench:cli -- --out=results/before.json
+npm run bench:cli -- --compare=results/before.json
+```
+
+Compare only results from the same machine, browser and throttle setting. CLI results are not
+comparable with `npm run bench`, which runs all arms in one page.
+
 ## What is measured
 
 Nine operations from the published suite, at 1,000 and 10,000 rows:

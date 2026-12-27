@@ -114,9 +114,9 @@ export async function timeOp(op, measureEl) {
  * `reset` restores the table to its starting state between samples and is never
  * timed, so every sample measures the same transition.
  */
-export async function sampleOp(op, measureEl, reset = null) {
+export async function sampleOp(op, measureEl, reset = null, samples = config.samples) {
     const runs = [];
-    const passes = config.samples + config.warmup;
+    const passes = samples + config.warmup;
     for (let i = 0; i < passes; i++) {
         if (reset) await reset();
         const sample = await timeOp(op, measureEl);

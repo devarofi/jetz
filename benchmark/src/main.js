@@ -13,7 +13,11 @@ import * as vue from './arms/vue.js';
  * if it broke. Only the table inside .arena is rendered by the arm under test.
  */
 
-const ARMS = [rawDom, jetz, react, vue];
+// `?arms=jetz,vanilla&ops=swap10k` narrows a run; no parameter means everything.
+const query = new URLSearchParams(location.search);
+const wanted = name => query.get(name)?.split(',').filter(Boolean);
+const ALL_ARMS = [rawDom, jetz, react, vue];
+const ARMS = ALL_ARMS.filter(mod => wanted('arms')?.includes(mod.meta.id) ?? true);
 const BASELINE = 'vanilla';
 
 const SIZE_S = 1000;
@@ -32,6 +36,23 @@ const OPS = [
     { id: 'remove10k', label: 'Remove one row · 10,000', size: SIZE_L, startsFull: true, verify: arm => rowCount(arm.tbody) === SIZE_L - 1 },
     { id: 'clear10k', label: 'Clear 10,000 rows', size: SIZE_L, startsFull: true, verify: arm => rowCount(arm.tbody) === 0 }
 ];
+
+const onlyOps = wanted('ops');
+if (onlyOps) OPS.splice(0, OPS.length, ...OPS.filter(op => onlyOps.includes(op.id)));
+
+/** Short operations sit near the timer's noise floor, so they get more samples. */
+const SHORT_OPS = new Set(['partial10k', 'select10k', 'swap10k', 'remove10k']);
+const SHORT_FACTOR = 3;
+
+/** Fisher–Yates: no arm should always inherit the heap left by the same neighbour. */
+function shuffled(list) {
+    const copy = list.slice();
+    for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+}
 
 /** Arms mutate the specs they are handed, so each run gets its own copies. */
 const clone = specs => specs.map(spec => ({ ...spec }));
@@ -52,6 +73,7 @@ const app = document.getElementById('app');
 // `?autorun=1&samples=6` starts the suite on load, which is how
 // `run-headless.mjs` drives it without a human at the button.
 const params = new URLSearchParams(location.search);
+if (params.get('warmup')) config.warmup = Math.max(0, Number(params.get('warmup')) || 0);
 if (params.get('samples')) config.samples = Math.max(1, Number(params.get('samples')) || 1);
 const statusLine = el('div', 'status', 'Idle — nothing measured yet.');
 const arenaHost = el('div');
@@ -160,7 +182,7 @@ async function runOp(mod, op) {
     };
 
     if (!op.mount) arm = mod.create(container);
-    const sample = await sampleOp(run, container, reset);
+    const sample = await sampleOp(run, container, reset, config.samples * (SHORT_OPS.has(op.id) ? SHORT_FACTOR : 1));
 
     // The last sample left the table in its post-operation state: check it did
     // the work it claims to have done, before tearing it down.
@@ -187,7 +209,7 @@ async function runAll() {
 
     for (const op of OPS) {
         results.ops[op.id] = { label: op.label };
-        for (const mod of ARMS) {
+        for (const mod of shuffled(ARMS)) {
             status(`${op.label} · ${mod.meta.label} — ${config.samples + config.warmup} runs`, 'busy');
             // One task boundary so the status line commits between arms. Not a
             // frame: with the tab hidden, rAF pauses and the run never resumes.
@@ -302,7 +324,7 @@ function standings() {
 
 function renderLeaderboard() {
     const { list, reference, ops, total, dropped } = standings();
-    if (!ops) {
+    if (!ops || !list.length) {
         rankHost.replaceChildren(el('div', 'note', `Nothing scored yet — an operation enters the ranking only once every arm has passed its verification.`));
         return;
     }
