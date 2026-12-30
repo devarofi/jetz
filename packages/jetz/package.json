@@ -42,6 +42,10 @@
       "types": "./src/middleware.d.ts",
       "import": "./src/middleware.js"
     },
+    "./server": {
+      "types": "./src/server.d.ts",
+      "import": "./src/server.js"
+    },
     "./devtools": {
       "types": "./src/jetz-devtools.d.ts",
       "import": "./src/jetz-devtools.js"
@@ -62,7 +66,14 @@
     "minify": "node ./scripts/minify.mjs",
     "check-exports": "node ./scripts/check-exports.mjs"
   },
-  "peerDependencies": {},
+  "peerDependencies": {
+    "jsdom": ">=24"
+  },
+  "peerDependenciesMeta": {
+    "jsdom": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "vitest": "^5.0.1",
     "jsdom": "^30.1.0"

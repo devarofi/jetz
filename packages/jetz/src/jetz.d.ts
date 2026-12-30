@@ -740,3 +740,9 @@ declare global {
         range(to: number): number[];
     }
 }
+
+/** True only while `renderToString()` is rendering; read it at render time. */
+export declare let isServer: boolean;
+
+/** Renders `fallback` on the server and `render` in the browser. */
+export declare function clientOnly<R, F = null>(render: () => R, fallback?: () => F): () => R | F;

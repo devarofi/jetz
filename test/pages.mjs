@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -44,6 +44,8 @@ const server = http.createServer(async (req, res) => {
 		const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
 		const rel = p === '/' ? 'index.html' : p.replace(/^\/+/, '');
 		let file = path.join(dist, rel);
+		// a prerendered route is a folder: serve its page, as a static host does
+		if (existsSync(file) && statSync(file).isDirectory()) file = path.join(file, 'index.html');
 		// the router owns the paths: unknown extension-less paths serve index.html
 		if (!existsSync(file) && !path.extname(rel)) file = path.join(dist, 'index.html');
 		if (!existsSync(file)) { res.statusCode = 404; res.end('not found'); return; }

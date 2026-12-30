@@ -9,4 +9,6 @@ let router = new Router(routeWeb)
 
 Jetz.use(router);
 Jetz.use(new JetzDevtools());
+// a prerendered page already has markup in #app, and mount() appends
+find('#app').replaceChildren();
 Jetz.mount(App, find('#app'));

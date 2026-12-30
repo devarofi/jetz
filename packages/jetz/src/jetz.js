@@ -1,3 +1,15 @@
+/**
+ * True only while `renderToString()` is rendering. It is a live binding, so read
+ * it at render time: a module-level `if (!isServer)` runs at import, before any
+ * render, and always sees `false`.
+ */
+export let isServer = false;
+
+/** Renders `fallback` on the server and `render` in the browser. */
+export function clientOnly(render, fallback = () => null) {
+	return isServer ? fallback : render;
+}
+
 const Obj = {
 	isEmpty: function (target) {
 		if (target) {
@@ -242,6 +254,7 @@ export function flatMap(arr) {
  * @param {object} [options] - element attributes (async, defer, type, ...) or an `onload` callback
  */
 export function addScript(src, options = {}) {
+	if (isServer) return;
 	const inject = () => {
 		const script = document.createElement('script');
 		script.setAttribute('src', src);
@@ -618,6 +631,8 @@ function batch(callback) {
  * @param {State} [options.loadingState] - signal toggled around the task
  */
 function defer(taskFn, options = {}) {
+	// a timer started on the server would outlive the request that asked for it
+	if (isServer) return;
 	const { loadingState = null } = options;
 	// no visual context (SSR, workers): fall back to a ~one-frame timeout so
 	// the deferral contract still holds without requestAnimationFrame
@@ -874,7 +889,7 @@ class LifecycleContext {
 		this.hooks.onCreate.forEach(cb => cb());
 	}
 	runMount() {
-		if (this.mounted || this.destroyed) return;
+		if (isServer || this.mounted || this.destroyed) return;
 		this.mounted = true;
 		Jetz.emitDevtoolsEvent({ type: 'lifecycle', stage: 'mount', element: this.entry });
 		this.hooks.onMount.forEach(cb => cb());
@@ -884,7 +899,7 @@ class LifecycleContext {
 		}
 	}
 	runUpdate() {
-		if (!this.mounted || this.destroyed || this.#updating) return;
+		if (isServer || !this.mounted || this.destroyed || this.#updating) return;
 		// An onUpdate hook that writes state used to re-enter Jetz.triggerByState
 		// -> #sweepLifecycles -> runUpdate until the stack overflowed. The guard
 		// breaks the cycle: a nested update of the same component is skipped
@@ -904,11 +919,14 @@ class LifecycleContext {
 	runDestroy() {
 		if (this.destroyed) return;
 		this.destroyed = true;
-		Jetz.emitDevtoolsEvent({ type: 'lifecycle', stage: 'destroy', element: this.entry });
-		this.hooks.onDestroy.forEach(cb => cb());
-		const component = this.component;
-		if (component && component.constructor.prototype.hasOwnProperty('onDestroy')) {
-			component.onDestroy();
+		// on the server the context is only released: no hook mounted it
+		if (!isServer) {
+			Jetz.emitDevtoolsEvent({ type: 'lifecycle', stage: 'destroy', element: this.entry });
+			this.hooks.onDestroy.forEach(cb => cb());
+			const component = this.component;
+			if (component && component.constructor.prototype.hasOwnProperty('onDestroy')) {
+				component.onDestroy();
+			}
 		}
 		// a destroyed context never fires again: release callbacks and back-references
 		this.hooks.onCreate.length = 0;
@@ -1167,6 +1185,7 @@ class JetzElement {
 			this.o = document.createElement(this.tagName);
 			this.assignAttributes();
 			this.assignChildren();
+			if (this.tagName === 'select') this.#keepSelectValue();
 			this.initStyle();
 			this.initListener();
 			this.o.$ = this;
@@ -1354,6 +1373,30 @@ class JetzElement {
 	assignChildren() {
 		this.#appendChildren(this.children);
 	}
+	/**
+	 * A <select> drops a value that has no matching option, and attributes are
+	 * assigned before children. Applies the value once the options exist, then
+	 * again whenever they change (a list that loads late, a swapped branch).
+	 */
+	#keepSelectValue() {
+		if (!('value' in this.attributes) && !('bind' in this.attributes)) return;
+		const node = this.o;
+		const apply = () => {
+			if (node.hasAttribute('value')) node.value = node.getAttribute('value');
+		};
+		apply();
+		// one value cannot describe several selections: leave those to the user
+		if (node.multiple || isServer || typeof MutationObserver !== 'function') return;
+		// remember what the user picked, so new options do not undo the choice
+		const remember = () => node.setAttribute('value', node.value);
+		node.addEventListener('change', remember);
+		const observer = new MutationObserver(apply);
+		observer.observe(node, { childList: true, subtree: true });
+		this.#bindTeardown(() => {
+			observer.disconnect();
+			node.removeEventListener('change', remember);
+		});
+	}
 	#appendChildren(children) {
 		children.forEach((child, i) => {
 			if (child === null || child === undefined || typeof child === "boolean") return;
@@ -1436,6 +1479,15 @@ class JetzElement {
 					this.children.push(child);
 				}
 				return this;
+			} else if (child instanceof JetzArgument) {
+				// asLink() and friends configure the element instead of adding a node
+				if (typeof this.o === 'undefined') {
+					this.children.push(child);
+				} else {
+					child.setElement(this);
+					child.onAssigned();
+				}
+				return this;
 			} else if (child instanceof StateListener) {
 				this.#appendStateListener(child);
 				return this;
@@ -1472,7 +1524,7 @@ class JetzElement {
 			if (child instanceof JetzElement && child.o) child.#notifyMounted();
 		}
 		if (child instanceof JetzElement) {
-			child.lifecycles?.onRendered?.();
+			if (!isServer) child.lifecycles?.onRendered?.();
 		}
 
 		return this;
@@ -1497,7 +1549,7 @@ class JetzElement {
 		}
 		this.o.append(child.o);
 		child.#notifyMounted();
-		child.lifecycles?.onRendered?.();
+		if (!isServer) child.lifecycles?.onRendered?.();
 		return this;
 	}
 	/** Registers a reactive listener child - it renders nothing, its callback is triggered instead. */
@@ -2046,7 +2098,41 @@ class Jetz {
 		});
 	}
 	static addRenderedEffect(callback) {
+		if (isServer) return;
 		Jetz.#onRenderedCollections.push(callback)
+	}
+	/**
+	 * @internal Used by `jetz/server`. Runs one synchronous render with its own
+	 * remount, lifecycle and rendered-callback registries and its own reactive
+	 * scope, then releases everything it created and puts the previous state back.
+	 */
+	static runOnServer(task, onError = null) {
+		if (isServer) throw new Error('Jetz: a server render cannot be started inside another one.');
+		const previous = {
+			remount: Jetz.remountByAttr,
+			lifecycles: Jetz.#lifecycles,
+			rendered: Jetz.#onRenderedCollections,
+			errorHandler: Jetz.errorHandler,
+			scope: _activeScope
+		};
+		const scope = new ReactiveScope();
+		Jetz.remountByAttr = [];
+		Jetz.#lifecycles = new Set();
+		Jetz.#onRenderedCollections = [];
+		if (onError) Jetz.errorHandler = onError;
+		_activeScope = scope;
+		isServer = true;
+		try {
+			return task();
+		} finally {
+			scope.dispose();
+			isServer = false;
+			_activeScope = previous.scope;
+			Jetz.remountByAttr = previous.remount;
+			Jetz.#lifecycles = previous.lifecycles;
+			Jetz.#onRenderedCollections = previous.rendered;
+			Jetz.errorHandler = previous.errorHandler;
+		}
 	}
 	static onFirstRenderPage() {
 		// drain, don't replay: the queue was never cleared, so it grew with every
@@ -2275,7 +2361,7 @@ class State {
 						previous.disposeBindings?.();
 					}
 					// trigger lifecycle
-					this.#value.lifecycles?.onRendered?.();
+					if (!isServer) this.#value.lifecycles?.onRendered?.();
 					return element;
 				} else if (typeof (this.#value) === 'object') {
 					// console.log('obj')
@@ -2352,7 +2438,7 @@ class _RememberStateTemp {
 	static keyRememberState = 'app-remember-state';
 	static rememberCollections = {};
 	static assignCollectionValue(id, childKey, childValue) {
-		if (this.storageDriver == null) return;
+		if (isServer || this.storageDriver == null) return;
 		// The in-memory collection is the single source of truth: the old code
 		// re-read and re-parsed the whole blob from localStorage on every write,
 		// which cost O(total) per keystroke on remembered fields. init() loads
@@ -2371,7 +2457,7 @@ class _RememberStateTemp {
 		} catch (e) { /* storage unavailable or full */ }
 	}
 	static getCollectionValue(id, key, def = null) {
-		if (this.storageDriver == null) return def;
+		if (isServer || this.storageDriver == null) return def;
 		const collections = this.rememberCollections[id];
 		if (collections == null) return def;
 		const value = collections[key];
@@ -3296,9 +3382,11 @@ function rememberOf(keyOrValue, value) {
 }
 let PageSession = {
 	setItem(key, value) {
+		if (isServer) return;
 		try { sessionStorage.setItem(key, JSON.stringify(value)); } catch (e) { }
 	},
 	getItem(key, def = null) {
+		if (isServer) return def;
 		try {
 			const raw = sessionStorage.getItem(key);
 			return raw == null ? def : JSON.parse(raw);

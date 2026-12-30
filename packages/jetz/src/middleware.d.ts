@@ -7,6 +7,12 @@ export declare class Middleware {
     /** Reason for the last navigation denial, inspected by the router or consumers. */
     error: string | null;
 
+    /** Path requested by the last redirect(). */
+    redirectTo: string | null;
+
+    /** Blocks navigation and sends the router to another path. */
+    redirect(path: string): false;
+
     /**
      * Called during navigation.
      * @param data - Route parameters or payload

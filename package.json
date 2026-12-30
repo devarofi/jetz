@@ -41,6 +41,11 @@
       "import": "./src/lib/jetz-test.js",
       "require": "./src/lib/jetz-test.js"
     },
+    "./server": {
+      "types": "./packages/jetz/src/server.d.ts",
+      "import": "./src/lib/server.js",
+      "require": "./src/lib/server.js"
+    },
     "./devtools": {
       "types": "./packages/jetz/src/jetz-devtools.d.ts",
       "import": "./src/lib/jetz-devtools.js",
@@ -51,6 +56,7 @@
   "scripts": {
     "start": "rspack serve",
     "build": "rspack build --mode production",
+    "prerender": "node scripts/prerender.mjs",
     "watch": "rspack build --watch --mode development",
     "test": "pnpm test:unit && pnpm test:smoke && pnpm test:pages",
     "test:unit": "vitest run",

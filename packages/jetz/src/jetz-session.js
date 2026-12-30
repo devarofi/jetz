@@ -1,3 +1,5 @@
+import { isServer } from './jetz.js';
+
 /**
  * Session-scoped key/value store backed by sessionStorage.
  * Install it with `Jetz.use(session)` to expose it as `$session`,
@@ -26,6 +28,11 @@ export class JetzSession {
         return true;
     }
     setInitialData(data) {
+        // the server has no session: render from the initial data, store nothing
+        if (isServer) {
+            this.savedData = data;
+            return;
+        }
         let oldData = null;
         try {
             oldData = sessionStorage.getItem(this.session_id);
@@ -45,11 +52,12 @@ export class JetzSession {
     }
     destroy() {
         try {
-            sessionStorage.removeItem(this.session_id);
+            if (!isServer) sessionStorage.removeItem(this.session_id);
         } catch (e) { /* storage unavailable */ }
         this.savedData = {};
     }
     save() {
+        if (isServer) return;
         try {
             sessionStorage.setItem(this.session_id, JSON.stringify(this.savedData));
         } catch (e) { /* storage unavailable or full */ }
