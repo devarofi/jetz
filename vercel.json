@@ -1,5 +1,5 @@
 {
-    "buildCommand": "npm run build && npm run prerender",
+    "buildCommand": "npm run build && npm run prerender --if-present",
     "outputDirectory": "dist",
     "headers": [
         {
