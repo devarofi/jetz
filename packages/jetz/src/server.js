@@ -52,7 +52,8 @@ function reflectFormState(root) {
 /** Removes the anchors `ifElse()` leaves behind; a fresh `mount` makes its own. */
 function removeMarkers(node) {
 	for (const child of [...node.childNodes]) {
-		if (child.nodeType === 8 && child.data === ' jetz:ifElse ') child.remove();
+		// an ifElse() marker, or the empty text bounding a list
+		if (child.jetzAnchor || (child.nodeType === 8 && child.data === ' jetz:ifElse ')) child.remove();
 		else removeMarkers(child);
 	}
 }
@@ -97,10 +98,25 @@ export function renderDocument(template, { html, head = '' }, { target = 'app' }
 }
 
 /**
+ * Marks what HTML cannot express on its own: where two text nodes meet, and a
+ * text node that is empty.
+ */
+function addHydrationMarkers(node) {
+	if (['TEXTAREA', 'SCRIPT', 'STYLE', 'TITLE'].includes(node.nodeName)) return;
+	for (const child of [...node.childNodes]) {
+		if (child.nodeType === 1) addHydrationMarkers(child);
+		else if (child.nodeType !== 3) continue;
+		else if (child.data === '') child.replaceWith(document.createComment('t'));
+		else if (child.nextSibling?.nodeType === 3) node.insertBefore(document.createComment('|'), child.nextSibling);
+	}
+}
+
+/**
  * Renders an application to HTML. Rendering is synchronous: load the data first
  * and pass it in, and create state inside `createApp` so requests share none.
  *
- * In the browser, empty the target before calling `Jetz.mount()`.
+ * In the browser, call `Jetz.hydrate()` on markup rendered with `hydratable`,
+ * or empty the target before calling `Jetz.mount()`.
  *
  * @param {Function} createApp - `(data) => JetzElement`, or a Component class
  * @param {object} [options]
@@ -108,6 +124,7 @@ export function renderDocument(template, { html, head = '' }, { target = 'app' }
  * @param {Function} [options.router] returns a new Router; needs `url`
  * @param {string} [options.url] the requested URL, such as `/docs`
  * @param {(error: unknown, info: object) => void} [options.onError]
+ * @param {boolean} [options.hydratable] leave the markers `Jetz.hydrate()` reads
  * @returns {{ html: string, head: string, status: number, redirect: string | null }}
  *   `head` holds the route's head and what the render added to `document.head`
  */
@@ -115,7 +132,7 @@ export function renderToString(createApp, options = {}) {
 	if (typeof createApp !== 'function') {
 		throw new TypeError('Jetz: renderToString() expects a function that creates the app.');
 	}
-	const { data, url, router: createRouter, onError = null } = options;
+	const { data, url, router: createRouter, onError = null, hydratable = false } = options;
 	if (createRouter != null && typeof url !== 'string') {
 		throw new TypeError('Jetz: renderToString() needs a url to use with the router.');
 	}
@@ -158,6 +175,7 @@ export function renderToString(createApp, options = {}) {
 			Jetz.mount(root, container);
 			removeMarkers(container);
 			reflectFormState(container);
+			if (hydratable) addHydrationMarkers(container);
 			return {
 				html: container.innerHTML,
 				head: routeHead + addedToHead().map(node => node.outerHTML ?? '').join(''),
@@ -170,7 +188,7 @@ export function renderToString(createApp, options = {}) {
 			Jetz.$route = previousRoute;
 			if (url != null) window.history.replaceState(null, '', previousUrl);
 		}
-	}, onError);
+	}, onError, hydratable);
 }
 
 /**

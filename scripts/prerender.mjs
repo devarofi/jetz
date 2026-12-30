@@ -36,6 +36,7 @@ for (const url of urls) {
 	try {
 		const result = renderToString(App, {
 			url,
+			hydratable: true,
 			router: () => new Router(group('/docs', { routes: docs.routes })),
 			onError(error) { throw error; }
 		});

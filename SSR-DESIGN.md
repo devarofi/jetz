@@ -1,6 +1,6 @@
 # Desain API SSR dan Hydration Jetz
 
-Status: **tahap 1 dan 2 sudah diimplementasi**, tahap 3–4 masih usulan. Acuan: Jetz 1.4.0 (`packages/jetz/src`).
+Status: **tahap 1–3 sudah diimplementasi**, tahap 4 masih usulan. Bagian "Yang berlaku" di bawah mengalahkan usulan di bagian 5–7. Acuan: Jetz 1.4.0 (`packages/jetz/src`).
 
 ## 1. Tujuan dan batasan
 
@@ -203,6 +203,16 @@ router.resolve(url: string): {
 - `renderDocument(template, result)` memasukkan `html` dan `head` ke template HTML.
 - `installDom()` dipanggil sebelum meng-import aplikasi yang menyentuh DOM saat modul dimuat.
 - Prerender docs: `pnpm build && pnpm prerender`. Perintah `build` tidak berubah, jadi deploy belum ikut melakukan prerender.
+
+### Yang berlaku di tahap 3
+
+- Penanda hanya ditulis dengan `renderToString(app, { hydratable: true })`: `|` (dua teks bersebelahan), `t` (teks kosong) dan `off` (cabang tersembunyi). Penanda rentang `[` `]` tidak diperlukan.
+- **Mismatch struktur** tidak merender ulang seluruh aplikasi. Mulai titik beda, node dibuat baru dan sisa node server dibuang. `onCreate` tidak jalan dua kali. `onMismatch` melaporkan titik pertama.
+- **Beda teks atau class** bukan mismatch: nilai client menang tanpa laporan. Karena itu `rememberOf` tidak perlu ditunda.
+- Atribut selain `class` dan `style` yang hanya ada di server dibiarkan.
+- Input, checkbox, textarea dan select yang diubah sebelum hydration dipasang kembali, lalu event `input` dan `change` dikirim.
+- HTML yang ditulis ulang oleh parser menimbulkan mismatch: `table` tanpa `tbody`, atau `div` di dalam `p`.
+- `onMount` yang mengganti isi elemen (misalnya `hljs.highlightElement`) tetap mengganti node server setelah hydration.
 
 ## 9. Tahapan
 

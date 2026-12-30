@@ -8,6 +8,8 @@ export interface RenderOptions {
 	url?: string;
 	/** Returns a new Router for this render. */
 	router?: () => Router;
+	/** Leave the markers `Jetz.hydrate()` reads. */
+	hydratable?: boolean;
 	/** Receives errors the reactive core catches during the render. */
 	onError?: (error: unknown, info: Record<string, unknown>) => void;
 }
