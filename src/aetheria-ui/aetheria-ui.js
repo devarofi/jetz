@@ -1,7 +1,7 @@
 import { Component, html, stateOf, computed, listOf, loop } from '../lib/jetz.js';
 import {
     button, div, span, p, h1, h2, h3, input, textarea, select, option,
-    label, form, svg, table, thead, tbody, tr, th, td, nav, ul, li, a,
+    label, form, table, thead, tbody, tr, th, td, nav, ul, li, a,
     canvas, progress, style, css
 } from '../lib/jetz-ui.js';
 

@@ -31,6 +31,14 @@ export interface RouteOptions {
     head?: (params?: Record<string, any> | null) => RouteHeadContent;
 }
 
+export interface RouteResolution {
+    component: any;
+    params: RouteParams | null;
+    head: RouteHeadEntry[];
+    status: 200 | 302 | 403 | 404;
+    redirect: string | null;
+}
+
 /**
  * Client-side SPA Router for Jetz.
  * Handles path resolution, parameters, browser history, and route guards.
@@ -53,6 +61,18 @@ export declare class Router {
 
     /** Returns the reactive State containing the active routed component element. */
     browser(): State<any>;
+
+    /** Sets what is shown when no route matches the URL. */
+    notFound(component: any, head?: RouteDefinition['head']): this;
+
+    /**
+     * Matches a URL without touching the page, history or storage, for server
+     * rendering. Middleware runs, so call it once per request.
+     */
+    resolve(url: string): RouteResolution;
+
+    /** @internal Lets `browser()` serve a resolved route on the server. */
+    installStatic(resolution: RouteResolution): this;
 
     /** Verifies that all registered middlewares pass for navigation. */
     verifyMiddlewares(middlewares: any[], params?: any): boolean;

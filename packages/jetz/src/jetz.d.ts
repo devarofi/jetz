@@ -695,6 +695,16 @@ export declare const Jetz: {
     mount(app: any, container: HTMLElement | string, options?: { onStart?: () => void; onLoad?: () => void }): void;
 
     /** Unmounts a container and runs onDestroy lifecycles. */
+    /**
+     * Takes over markup from renderToString(app, { hydratable: true }).
+     * On an empty container this is mount().
+     */
+    hydrate(app: any, container: HTMLElement | string, options?: {
+        onStart?: () => void;
+        onLoad?: () => void;
+        onMismatch?: (info: { expected: string; found: string; path: string }) => void;
+    }): void;
+
     unmount(container: HTMLElement | string): void;
 
     /** Injects a style tag with CSS rules into `<head>`. */
@@ -740,3 +750,9 @@ declare global {
         range(to: number): number[];
     }
 }
+
+/** True only while `renderToString()` is rendering; read it at render time. */
+export declare let isServer: boolean;
+
+/** Renders `fallback` on the server and `render` in the browser. */
+export declare function clientOnly<R, F = null>(render: () => R, fallback?: () => F): () => R | F;

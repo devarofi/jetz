@@ -1,3 +1,188 @@
+/**
+ * True only while `renderToString()` is rendering. It is a live binding, so read
+ * it at render time: a module-level `if (!isServer)` runs at import, before any
+ * render, and always sees `false`.
+ */
+export let isServer = false;
+
+/**
+ * Renders `fallback` on the server and `render` in the browser. While hydrating,
+ * the server's fallback is adopted first and swapped for `render` afterwards.
+ */
+export function clientOnly(render, fallback = () => null) {
+	// a function child: which side it is on is decided when it is appended
+	return () => {
+		if (isServer) return fallback();
+		if (!_hydration) return render();
+		const ready = stateOf(false);
+		_hydration.after.push(() => ready.setState(true));
+		return ifElse(() => ready.getValue(), render, fallback);
+	};
+}
+
+/** True while a server render must leave the markers `Jetz.hydrate()` reads. */
+let _hydratable = false;
+/** The hydration pass in progress, or null. */
+let _hydration = null;
+
+/** Elements whose content the HTML parser reads as text, so it holds no markers. */
+const textOnlyElements = new Set(['TEXTAREA', 'SCRIPT', 'STYLE', 'TITLE']);
+
+/**
+ * Hands server-rendered nodes to the render in the order it creates them. After
+ * the first difference it stops handing out nodes: everything else is created,
+ * lands after what was claimed, and the unclaimed server nodes are removed.
+ */
+class Hydration {
+	/** Server nodes nobody has claimed yet. */
+	pending = new Set();
+	/** Server elements whose children may be claimed. */
+	claimed = new WeakSet();
+	/** Root elements, which are rendered without a parent. */
+	roots = new WeakSet();
+	cursors = new WeakMap();
+	mismatch = null;
+	/** Work to run once the page is interactive. */
+	after = [];
+
+	constructor(target) {
+		this.target = target;
+		this.claimed.add(target);
+		const collect = node => node.childNodes.forEach(child => {
+			this.pending.add(child);
+			collect(child);
+		});
+		collect(target);
+	}
+	canClaim(parent) {
+		return !this.mismatch && parent != null && this.claimed.has(parent);
+	}
+	/** The next unclaimed server node of `parent`, or null. */
+	peek(parent) {
+		let node = this.cursors.has(parent) ? this.cursors.get(parent) : parent.firstChild;
+		if (node && node.parentNode !== parent) node = parent.firstChild;
+		while (node) {
+			if (!this.pending.has(node)) {
+				node = node.nextSibling;
+			} else if (node.nodeType === 8 && node.data === '|') {
+				const next = node.nextSibling;
+				this.pending.delete(node);
+				node.remove();
+				node = next;
+			} else break;
+		}
+		this.cursors.set(parent, node);
+		return node;
+	}
+	take(parent, node) {
+		this.pending.delete(node);
+		this.cursors.set(parent, node.nextSibling);
+		return node;
+	}
+	/** Puts `created` where the marker `node` is. */
+	replace(parent, node, created) {
+		this.take(parent, node);
+		node.replaceWith(created);
+		return created;
+	}
+	fail(parent, expected, node) {
+		if (!this.mismatch) {
+			const path = [];
+			for (let at = parent; at && at !== this.target; at = at.parentNode) path.unshift(at.nodeName.toLowerCase());
+			const found = !node ? 'nothing' : node.nodeType === 1 ? `<${node.localName}>` : node.nodeName;
+			this.mismatch = { expected, found, path: path.join(' > ') };
+		}
+		return null;
+	}
+	element(parent, tag) {
+		if (!this.canClaim(parent)) return null;
+		const node = this.peek(parent);
+		// a hidden `_if` branch: built in its place, then hidden as on any mount
+		if (node?.nodeType === 8 && node.data === 'off') return this.replace(parent, node, document.createElement(tag));
+		if (node?.nodeType !== 1 || node.localName.toLowerCase() !== tag.toLowerCase()) {
+			return this.fail(parent, `<${tag}>`, node);
+		}
+		this.take(parent, node);
+		if (textOnlyElements.has(node.tagName)) {
+			node.childNodes.forEach(child => this.pending.delete(child));
+			node.textContent = '';
+		} else {
+			this.claimed.add(node);
+		}
+		// these two are added to, not replaced, so the server's values would linger
+		node.removeAttribute('class');
+		node.removeAttribute('style');
+		return node;
+	}
+	/** A text node holding `value`, or null when the caller has to create one. */
+	text(parent, value) {
+		if (!this.canClaim(parent)) return null;
+		const node = this.peek(parent);
+		if (node?.nodeType === 3) {
+			this.take(parent, node);
+			if (node.data !== value) node.data = value;
+			return node;
+		}
+		if (node?.nodeType === 8 && node.data === 't') return this.replace(parent, node, document.createTextNode(value));
+		if (value === '') return this.insert(parent, document.createTextNode(''));
+		return this.fail(parent, 'text', node);
+	}
+	/** Inserts a node the server does not send, such as an `ifElse()` marker. */
+	insert(parent, node) {
+		parent.insertBefore(node, this.mismatch ? null : this.peek(parent));
+		return node;
+	}
+	/** The server's copies of the nodes of an `html()` block, or null. */
+	nodes(parent, expected) {
+		if (!this.canClaim(parent)) return null;
+		const found = [];
+		for (const wanted of expected) {
+			const node = this.peek(parent);
+			if (!node || node.nodeName !== wanted.nodeName) return this.fail(parent, wanted.nodeName, node);
+			this.take(parent, node);
+			const drop = child => { this.pending.delete(child); child.childNodes.forEach(drop); };
+			drop(node);
+			found.push(node);
+		}
+		return found;
+	}
+	/** Removes what was not claimed; anything but a separator is a difference. */
+	finish() {
+		for (const node of this.pending) {
+			if (!this.target.contains(node)) continue;
+			if (!(node.nodeType === 8 && node.data === '|')) this.fail(node.parentNode, 'nothing', node);
+			node.remove();
+		}
+		this.pending.clear();
+	}
+}
+
+/** What the user typed or picked before the page became interactive. */
+function captureUserInput(root) {
+	const changes = [];
+	root.querySelectorAll('input, textarea, select').forEach(node => {
+		if (node.tagName === 'SELECT') {
+			const initial = Math.max(0, [...node.options].findIndex(option => option.defaultSelected));
+			if (!node.multiple && node.selectedIndex !== initial) changes.push([node, 'value', node.value]);
+		} else if (node.type === 'checkbox' || node.type === 'radio') {
+			if (node.checked !== node.defaultChecked) changes.push([node, 'checked', node.checked]);
+		} else if (node.type !== 'file' && node.value !== node.defaultValue) {
+			changes.push([node, 'value', node.value]);
+		}
+	});
+	return changes;
+}
+
+/** Puts it back and reports it as a normal edit, so bound states take it. */
+function restoreUserInput(changes) {
+	for (const [node, property, value] of changes) {
+		if (!node.isConnected) continue;
+		node[property] = value;
+		node.dispatchEvent(new (node.ownerDocument.defaultView.Event)('input', { bubbles: true }));
+		node.dispatchEvent(new (node.ownerDocument.defaultView.Event)('change', { bubbles: true }));
+	}
+}
+
 const Obj = {
 	isEmpty: function (target) {
 		if (target) {
@@ -242,6 +427,7 @@ export function flatMap(arr) {
  * @param {object} [options] - element attributes (async, defer, type, ...) or an `onload` callback
  */
 export function addScript(src, options = {}) {
+	if (isServer) return;
 	const inject = () => {
 		const script = document.createElement('script');
 		script.setAttribute('src', src);
@@ -618,6 +804,8 @@ function batch(callback) {
  * @param {State} [options.loadingState] - signal toggled around the task
  */
 function defer(taskFn, options = {}) {
+	// a timer started on the server would outlive the request that asked for it
+	if (isServer) return;
 	const { loadingState = null } = options;
 	// no visual context (SSR, workers): fall back to a ~one-frame timeout so
 	// the deferral contract still holds without requestAnimationFrame
@@ -874,7 +1062,7 @@ class LifecycleContext {
 		this.hooks.onCreate.forEach(cb => cb());
 	}
 	runMount() {
-		if (this.mounted || this.destroyed) return;
+		if (isServer || _hydration || this.mounted || this.destroyed) return;
 		this.mounted = true;
 		Jetz.emitDevtoolsEvent({ type: 'lifecycle', stage: 'mount', element: this.entry });
 		this.hooks.onMount.forEach(cb => cb());
@@ -884,7 +1072,7 @@ class LifecycleContext {
 		}
 	}
 	runUpdate() {
-		if (!this.mounted || this.destroyed || this.#updating) return;
+		if (isServer || !this.mounted || this.destroyed || this.#updating) return;
 		// An onUpdate hook that writes state used to re-enter Jetz.triggerByState
 		// -> #sweepLifecycles -> runUpdate until the stack overflowed. The guard
 		// breaks the cycle: a nested update of the same component is skipped
@@ -904,11 +1092,14 @@ class LifecycleContext {
 	runDestroy() {
 		if (this.destroyed) return;
 		this.destroyed = true;
-		Jetz.emitDevtoolsEvent({ type: 'lifecycle', stage: 'destroy', element: this.entry });
-		this.hooks.onDestroy.forEach(cb => cb());
-		const component = this.component;
-		if (component && component.constructor.prototype.hasOwnProperty('onDestroy')) {
-			component.onDestroy();
+		// on the server the context is only released: no hook mounted it
+		if (!isServer) {
+			Jetz.emitDevtoolsEvent({ type: 'lifecycle', stage: 'destroy', element: this.entry });
+			this.hooks.onDestroy.forEach(cb => cb());
+			const component = this.component;
+			if (component && component.constructor.prototype.hasOwnProperty('onDestroy')) {
+				component.onDestroy();
+			}
 		}
 		// a destroyed context never fires again: release callbacks and back-references
 		this.hooks.onCreate.length = 0;
@@ -1164,9 +1355,12 @@ class JetzElement {
 			this.#unbindClassParts();
 		}
 		this.#atLifecycles(() => {
-			this.o = document.createElement(this.tagName);
+			const claimed = _hydration?.element(
+				parent?.o ?? (_hydration.roots.has(this) ? _hydration.target : null), this.tagName);
+			this.o = claimed ?? document.createElement(this.tagName);
 			this.assignAttributes();
 			this.assignChildren();
+			if (this.tagName === 'select') this.#keepSelectValue();
 			this.initStyle();
 			this.initListener();
 			this.o.$ = this;
@@ -1354,6 +1548,30 @@ class JetzElement {
 	assignChildren() {
 		this.#appendChildren(this.children);
 	}
+	/**
+	 * A <select> drops a value that has no matching option, and attributes are
+	 * assigned before children. Applies the value once the options exist, then
+	 * again whenever they change (a list that loads late, a swapped branch).
+	 */
+	#keepSelectValue() {
+		if (!('value' in this.attributes) && !('bind' in this.attributes)) return;
+		const node = this.o;
+		const apply = () => {
+			if (node.hasAttribute('value')) node.value = node.getAttribute('value');
+		};
+		apply();
+		// one value cannot describe several selections: leave those to the user
+		if (node.multiple || isServer || typeof MutationObserver !== 'function') return;
+		// remember what the user picked, so new options do not undo the choice
+		const remember = () => node.setAttribute('value', node.value);
+		node.addEventListener('change', remember);
+		const observer = new MutationObserver(apply);
+		observer.observe(node, { childList: true, subtree: true });
+		this.#bindTeardown(() => {
+			observer.disconnect();
+			node.removeEventListener('change', remember);
+		});
+	}
 	#appendChildren(children) {
 		children.forEach((child, i) => {
 			if (child === null || child === undefined || typeof child === "boolean") return;
@@ -1382,7 +1600,7 @@ class JetzElement {
 		// Fast path for static text, the most common child in large renders.
 		if (typeof child === 'string' && this.o !== undefined) {
 			warnStringifiedFunction(child);
-			if (this.renderPosition == 0) this.o.append(child);
+			if (this.renderPosition == 0 && !_hydration?.text(this.o, child)) this.o.append(child);
 			return this;
 		}
 		let _child;
@@ -1391,7 +1609,7 @@ class JetzElement {
 				child.render(this);
 				_child = child.getElement();
 			} else if (child instanceof State || (child !== null && typeof child === "function" && child.prototype instanceof State)) {
-				_child = child.generateMutable();
+				_child = child.generateMutable(this);
 				// the state keeps a strong reference to this node; without this the
 				// text/element node of a removed row stays reachable from the row's
 				// state and keeps the whole detached subtree with it
@@ -1436,6 +1654,15 @@ class JetzElement {
 					this.children.push(child);
 				}
 				return this;
+			} else if (child instanceof JetzArgument) {
+				// asLink() and friends configure the element instead of adding a node
+				if (typeof this.o === 'undefined') {
+					this.children.push(child);
+				} else {
+					child.setElement(this);
+					child.onAssigned();
+				}
+				return this;
 			} else if (child instanceof StateListener) {
 				this.#appendStateListener(child);
 				return this;
@@ -1462,9 +1689,14 @@ class JetzElement {
 			if (this.renderPosition == 0) {
 				if (_child instanceof Raw) {
 					let nodes = toNodes(_child.get());
-					if (nodes.length > 0)
+					if (nodes.length > 0 && !_hydration?.nodes(this.o, nodes))
 						this.o.append(...nodes);
-				} else {
+				} else if (!_hydration) {
+					this.o.append(_child);
+				} else if (_child instanceof Node) {
+					// a claimed node is already in place
+					if (_child.parentNode !== this.o) this.o.append(_child);
+				} else if (!_hydration.text(this.o, String(_child))) {
 					this.o.append(_child);
 				}
 			}
@@ -1472,7 +1704,7 @@ class JetzElement {
 			if (child instanceof JetzElement && child.o) child.#notifyMounted();
 		}
 		if (child instanceof JetzElement) {
-			child.lifecycles?.onRendered?.();
+			if (!isServer) child.lifecycles?.onRendered?.();
 		}
 
 		return this;
@@ -1485,7 +1717,7 @@ class JetzElement {
 	 * the discarded pass registered against a detached node. This path only
 	 * places the existing node and completes what `append()` does after it.
 	 */
-	attachRendered(child) {
+	attachRendered(child, before = null) {
 		if (!(child instanceof JetzElement) || !child.o) {
 			return this.append(child);
 		}
@@ -1495,15 +1727,20 @@ class JetzElement {
 			this.children.push(child.o);
 			return this;
 		}
-		this.o.append(child.o);
+		if (!_hydration || child.o.parentNode !== this.o) {
+			if (before) this.o.insertBefore(child.o, before);
+			else this.o.append(child.o);
+		}
 		child.#notifyMounted();
-		child.lifecycles?.onRendered?.();
+		if (!isServer) child.lifecycles?.onRendered?.();
 		return this;
 	}
 	/** Registers a reactive listener child - it renders nothing, its callback is triggered instead. */
 	#appendStateListener(listener) {
 		listener.attachParent(this);
-		listener.attachPrev(typeof this.o !== "undefined" ? this.o.lastChild : null);
+		let previous = typeof this.o !== "undefined" ? this.o.lastChild : null;
+		while (previous?.jetzAnchor) previous = previous.previousSibling;
+		listener.attachPrev(previous);
 		if (!this.collectionConditionalChild.includes(listener)) {
 			this.collectionConditionalChild.push(listener);
 			Jetz.registerRemount(this);
@@ -2046,7 +2283,43 @@ class Jetz {
 		});
 	}
 	static addRenderedEffect(callback) {
+		if (isServer) return;
 		Jetz.#onRenderedCollections.push(callback)
+	}
+	/**
+	 * @internal Used by `jetz/server`. Runs one synchronous render with its own
+	 * remount, lifecycle and rendered-callback registries and its own reactive
+	 * scope, then releases everything it created and puts the previous state back.
+	 */
+	static runOnServer(task, onError = null, hydratable = false) {
+		if (isServer) throw new Error('Jetz: a server render cannot be started inside another one.');
+		const previous = {
+			remount: Jetz.remountByAttr,
+			lifecycles: Jetz.#lifecycles,
+			rendered: Jetz.#onRenderedCollections,
+			errorHandler: Jetz.errorHandler,
+			scope: _activeScope
+		};
+		const scope = new ReactiveScope();
+		Jetz.remountByAttr = [];
+		Jetz.#lifecycles = new Set();
+		Jetz.#onRenderedCollections = [];
+		if (onError) Jetz.errorHandler = onError;
+		_activeScope = scope;
+		isServer = true;
+		_hydratable = hydratable;
+		try {
+			return task();
+		} finally {
+			scope.dispose();
+			isServer = false;
+			_hydratable = false;
+			_activeScope = previous.scope;
+			Jetz.remountByAttr = previous.remount;
+			Jetz.#lifecycles = previous.lifecycles;
+			Jetz.#onRenderedCollections = previous.rendered;
+			Jetz.errorHandler = previous.errorHandler;
+		}
 	}
 	static onFirstRenderPage() {
 		// drain, don't replay: the queue was never cleared, so it grew with every
@@ -2099,6 +2372,53 @@ class Jetz {
 		}
 
 		this.onLoad(event.onLoad);
+	}
+	/**
+	 * Takes over markup from `renderToString(app, { hydratable: true })`: keeps its
+	 * nodes and attaches listeners and state to them. On an empty target this is
+	 * `mount()`. Text and attributes follow the client; where the structure
+	 * differs, the rest is rendered fresh and `onMismatch` is told the first spot.
+	 *
+	 * @param {Function} app - the same factory the server rendered
+	 */
+	static hydrate(app, target, options = {}) {
+		const { onStart, onLoad, onMismatch } = options;
+		if (typeof target === 'string') target = document.querySelector(target);
+		if (target == null) {
+			console.error('Jetz.hydrate: target not found');
+			return;
+		}
+		if (!target.firstChild) return Jetz.mount(app, target, { onStart, onLoad });
+
+		const typed = captureUserInput(target);
+		const session = new Hydration(target);
+		this.onStart(onStart);
+		Jetz.#isMounting = true;
+		try {
+			_hydration = session;
+			try {
+				flatMap([app]).forEach(entry => {
+					if (entry == null) return;
+					const element = typeof entry === 'function' || entry instanceof Component
+						? renderComponent(entry)
+						: entry;
+					session.roots.add(element);
+					element.render();
+					if (element.getElement().parentNode !== target) target.append(element.getElement());
+				});
+				session.finish();
+			} finally {
+				_hydration = null;
+			}
+			Jetz.onFirstRenderPage();
+			Jetz.triggerByState();
+		} finally {
+			Jetz.#isMounting = false;
+		}
+		restoreUserInput(typed);
+		session.after.forEach(task => task());
+		if (session.mismatch && onMismatch) onMismatch(session.mismatch);
+		this.onLoad(onLoad);
 	}
 	static style(cssStyle) {
 		const _style = document.createElement("style");
@@ -2215,17 +2535,21 @@ class State {
 		});
 		return this;
 	}
-	generateMutable() {
+	generateMutable(parent = null) {
 		let element = null;
 		if (this.#value instanceof JetzElement) {
-			this.#value.render();
+			// hydration needs to know whose child this is, to claim the right node
+			this.#value.render(_hydration ? parent : null);
 			element = this.#value.getElement();
 		} else {
 			// Reuse an existing Text node only while it is still unparented.
 			// A State may be bound in several trees at once; handing the same
 			// node to a second parent would detach it from the first one.
-			const existingText = this.container.find(c => c instanceof Text && c.parentNode == null);
-			element = existingText ?? new Text(this.#value);
+			const existingText = this.container.find(c => c instanceof Text && c.parentNode == null && !c.jetzHeld);
+			const claimed = _hydration && parent?.o
+				? _hydration.text(parent.o, this.#value === undefined ? '' : String(this.#value))
+				: null;
+			element = claimed ?? existingText ?? new Text(this.#value);
 		}
 		this.container.push(element);
 		return element;
@@ -2275,7 +2599,7 @@ class State {
 						previous.disposeBindings?.();
 					}
 					// trigger lifecycle
-					this.#value.lifecycles?.onRendered?.();
+					if (!isServer) this.#value.lifecycles?.onRendered?.();
 					return element;
 				} else if (typeof (this.#value) === 'object') {
 					// console.log('obj')
@@ -2352,7 +2676,7 @@ class _RememberStateTemp {
 	static keyRememberState = 'app-remember-state';
 	static rememberCollections = {};
 	static assignCollectionValue(id, childKey, childValue) {
-		if (this.storageDriver == null) return;
+		if (isServer || this.storageDriver == null) return;
 		// The in-memory collection is the single source of truth: the old code
 		// re-read and re-parsed the whole blob from localStorage on every write,
 		// which cost O(total) per keystroke on remembered fields. init() loads
@@ -2371,7 +2695,7 @@ class _RememberStateTemp {
 		} catch (e) { /* storage unavailable or full */ }
 	}
 	static getCollectionValue(id, key, def = null) {
-		if (this.storageDriver == null) return def;
+		if (isServer || this.storageDriver == null) return def;
 		const collections = this.rememberCollections[id];
 		if (collections == null) return def;
 		const value = collections[key];
@@ -2496,6 +2820,8 @@ export class ListState extends Array {
 	_useKeyedReconciliation = false;
 	/** @internal maps key -> { item, view (JetzElement) } per parent */
 	_keyMaps = [];
+	/** Start and end nodes of each rendering, parallel to `parentElement`. */
+	#anchors = [];
 	/** Warn-once flag for the duplicate-key degradation below. */
 	#keyWarningIssued = false;
 	/** @internal lazy version signal, created on first reactive read */
@@ -2710,16 +3036,44 @@ export class ListState extends Array {
 			view.elements.forEach(element => element?.destroyLifecycle?.());
 		}
 	}
+	/**
+	 * Two empty text nodes bound each place a list renders into, so later rows
+	 * land inside the list's own range whatever stands before or after it.
+	 */
+	#createAnchor(parent) {
+		const node = document.createTextNode('');
+		node.jetzAnchor = true;
+		if (_hydration) _hydration.insert(parent.o, node);
+		else parent.o.append(node);
+		return node;
+	}
+	/** The bounds of one rendering, or null when the parent no longer holds them. */
+	#anchorsOf(index) {
+		const anchors = this.#anchors[index];
+		const host = this.parentElement[index]?.o;
+		return anchors && anchors.start.parentNode === host && anchors.end.parentNode === host ? anchors : null;
+	}
+	/** @internal Every node of one rendering, bounds included. */
+	nodesAt(index) {
+		const anchors = this.#anchorsOf(index);
+		const nodes = [];
+		if (!anchors) return nodes;
+		for (let node = anchors.start; node; node = node.nextSibling) {
+			nodes.push(node);
+			if (node === anchors.end) break;
+		}
+		return nodes;
+	}
 	/** Attaches a freshly created view to its parent element. */
-	#appendView(parent, view) {
+	#appendView(parent, view, before = null) {
 		if (view instanceof ListViewGroup) {
 			view.elements.forEach((element, position) => {
 				if (element instanceof JetzElement) parent.addPreviousElement(element, view.elements, position);
-				parent.attachRendered(element);
+				parent.attachRendered(element, before);
 			});
 			return;
 		}
-		parent.attachRendered(view);
+		parent.attachRendered(view, before);
 	}
 	/** True when two items resolve to the same key. */
 	#keysCollide(keys) {
@@ -2748,7 +3102,7 @@ export class ListState extends Array {
 	 * judged against the live DOM, so a small change in a large list only plans
 	 * the span that actually differs. Only single-element views are skipped.
 	 */
-	#unchangedEnds(parent, keyMap, newKeys) {
+	#unchangedEnds(parent, keyMap, newKeys, anchors) {
 		const values = this.values;
 		const nodeAt = (j, expected) => {
 			const entry = keyMap.get(newKeys[j]);
@@ -2760,7 +3114,7 @@ export class ListState extends Array {
 		let end = newKeys.length;
 		const head = [];
 		const tail = [];
-		let cursor = parent.o.firstChild;
+		let cursor = anchors ? anchors.start.nextSibling : parent.o.firstChild;
 		let view;
 		while (start < end && cursor && (view = nodeAt(start, cursor))) {
 			head.push(view);
@@ -2768,8 +3122,8 @@ export class ListState extends Array {
 			start++;
 		}
 		const first = cursor;
-		let after = null;
-		cursor = parent.o.lastChild;
+		let after = anchors?.end ?? null;
+		cursor = anchors ? anchors.end.previousSibling : parent.o.lastChild;
 		while (end > start && cursor && (view = nodeAt(end - 1, cursor))) {
 			tail.push(view);
 			after = cursor;
@@ -2942,12 +3296,15 @@ export class ListState extends Array {
 					// replaceChildren() also drops anything else in the parent, so it is
 					// only allowed when this list owns the whole body; otherwise the old
 					// nodes are detached individually and the rest of the host survives.
+					const anchors = this.#anchorsOf(parentIdx);
+					const bounds = anchors ? 2 : 0;
 					const inPlace = stale.every(node => node?.parentNode === parent.o);
-					if (inPlace && parent.o.childNodes.length === stale.length) {
-						parent.o.replaceChildren(frag);
+					if (inPlace && parent.o.childNodes.length === stale.length + bounds) {
+						if (anchors) parent.o.replaceChildren(anchors.start, frag, anchors.end);
+						else parent.o.replaceChildren(frag);
 					} else {
 						stale.forEach(node => node?.remove?.());
-						parent.o.appendChild(frag);
+						parent.o.insertBefore(frag, anchors?.end ?? null);
 					}
 					this.views[parentIdx] = newViews;
 					return;
@@ -2963,7 +3320,8 @@ export class ListState extends Array {
 				}
 				// Minimal moves: keep the longest run of rows that is already in the
 				// right relative order and relocate only the rest.
-				const span = this.#unchangedEnds(parent, keyMap, newKeys);
+				const anchors = this.#anchorsOf(parentIdx);
+				const span = this.#unchangedEnds(parent, keyMap, newKeys, anchors);
 				const plan = this.#planOrder(parent, keyMap, newKeys, span);
 				if (plan) {
 					this.#relocate(parent, plan, span.after);
@@ -2992,6 +3350,8 @@ export class ListState extends Array {
 						const domNodes = this.#viewNodes(rendered);
 						if (prevNode) {
 							prevNode.after(...domNodes);
+						} else if (anchors) {
+							anchors.start.after(...domNodes);
 						} else {
 							parent.o.prepend(...domNodes);
 						}
@@ -3005,8 +3365,9 @@ export class ListState extends Array {
 								prevNode.after(...domNodes);
 							}
 						} else {
-							if (parent.o.firstChild !== domNode) {
-								parent.o.prepend(...domNodes);
+							if ((anchors ? anchors.start.nextSibling : parent.o.firstChild) !== domNode) {
+								if (anchors) anchors.start.after(...domNodes);
+								else parent.o.prepend(...domNodes);
 							}
 						}
 					}
@@ -3039,7 +3400,7 @@ export class ListState extends Array {
 	newView(index, view, content, _index) {
 		var renderedItem = this.createItemView(this.parentElement[index], content, _index);
 		view.push(renderedItem);
-		this.#appendView(this.parentElement[index], renderedItem);
+		this.#appendView(this.parentElement[index], renderedItem, this.#anchorsOf(index)?.end);
 	}
 	remove(item) {
 		const index = this.values.indexOf(item);
@@ -3125,6 +3486,8 @@ export class ListState extends Array {
 		this.parentElement.push([]);
 		let lastIndex = this.parentElement.length - 1;
 		this.parentElement[lastIndex] = parent;
+		// a parent that is not rendered yet only collects nodes: nothing to bound
+		const start = parent.o ? this.#createAnchor(parent) : null;
 		if (this._useKeyedReconciliation && this._keyFn && this.#keysCollide(this.values.map(item => this._keyFn(item)))) {
 			this.#disableKeyed();
 		}
@@ -3146,6 +3509,7 @@ export class ListState extends Array {
 				this.views[this.views.length - 1].push(renderedItem);
 			});
 		}
+		this.#anchors[lastIndex] = start ? { start, end: this.#createAnchor(parent) } : null;
 	}
 	setViews(views) {
 		this.views = views;
@@ -3168,6 +3532,9 @@ export class ListState extends Array {
 		if (index < 0 || !Array.isArray(this.views?.[index])) return this;
 		const views = this.views[index];
 		views.forEach(view => this.#removeView(view));
+		this.#anchors[index]?.start.remove();
+		this.#anchors[index]?.end.remove();
+		this.#anchors.splice(index, 1);
 		this.views.splice(index, 1);
 		this.parentElement.splice(index, 1);
 		this._keyMaps.splice(index, 1);
@@ -3296,9 +3663,11 @@ function rememberOf(keyOrValue, value) {
 }
 let PageSession = {
 	setItem(key, value) {
+		if (isServer) return;
 		try { sessionStorage.setItem(key, JSON.stringify(value)); } catch (e) { }
 	},
 	getItem(key, def = null) {
+		if (isServer) return def;
 		try {
 			const raw = sessionStorage.getItem(key);
 			return raw == null ? def : JSON.parse(raw);
@@ -3528,6 +3897,31 @@ class Raw {
 		return this.#content;
 	}
 }
+/** Takes a hidden branch out of the DOM, marking its place for hydration. */
+function detachHidden(branch) {
+	const node = branch.element.o;
+	if (_hydratable && node?.parentNode) {
+		branch.placeholder = document.createComment('off');
+		node.before(branch.placeholder);
+	}
+	node?.remove();
+}
+/**
+ * Showing a branch inserts it at the group's anchor, ahead of the placeholders
+ * of the branches before it. Puts the group back in the order it was written.
+ */
+function orderBranches(branches) {
+	const nodes = branches
+		.map(branch => branch.element.o?.parentNode ? branch.element.o : branch.placeholder)
+		.filter(node => node?.parentNode);
+	if (nodes.length < 2) return;
+	const parent = nodes[0].parentNode;
+	const first = [...parent.childNodes].find(node => nodes.includes(node));
+	const end = document.createComment('');
+	parent.insertBefore(end, first);
+	nodes.forEach(node => parent.insertBefore(node, end));
+	end.remove();
+}
 class AttrSpecial {
 	value;
 	element;
@@ -3573,9 +3967,10 @@ class AttrSpecial {
 		// again by re-inserting the same node, so its bindings must survive the
 		// round trip (remove() is a real teardown since the audit fix)
 		this.element.destroyLifecycle();
-		this.element.o?.remove();
+		detachHidden(this);
 	}
 	show() {
+		this.placeholder?.remove();
 		this.initContainer();
 		if (this.positionElement == 0 && this.beforeNode) {
 			this.beforeNode.after(this.element.o);
@@ -3637,6 +4032,7 @@ class If extends AttrSpecial {
 				this._else.hide();
 			}
 		}
+		if (_hydratable) orderBranches([this, ...this._elseIf, ...(this._else ? [this._else] : [])]);
 		this.lastCondition = condition;
 		this.lastElseIfResults = elseIfResults;
 	}
@@ -3686,9 +4082,10 @@ class Else {
 	hide() {
 		// raw node detach, NOT element.remove() — see AttrSpecial.hide()
 		this.element.destroyLifecycle();
-		this.element.o?.remove();
+		detachHidden(this);
 	}
 	show() {
+		this.placeholder?.remove();
 		if (this.positionElement == 0 && this.beforeNode) {
 			this.beforeNode.after(this.element.getElement());
 		} else if (this.positionElement == 2 && this.parentNode) {
@@ -3734,12 +4131,23 @@ class IfElse {
 	#initMarker() {
 		if (this.marker != null) return;
 		this.marker = document.createComment(' jetz:ifElse ');
-		this.targetParent.o.append(this.marker);
+		if (_hydration) _hydration.insert(this.targetParent.o, this.marker);
+		else this.targetParent.o.append(this.marker);
 	}
 
 	/** Normalizes a branch result into a list of DOM nodes. */
 	#resolveBranch(result) {
 		if (result == null || result === false) return [];
+		if (result instanceof ListState) {
+			// list rendering is delegated to the parent element (stays reactive),
+			// then the whole range is handed to the branch to be put in its place
+			this.targetParent.append(result);
+			// remember which parent entry this append created so the swap can
+			// detach exactly these views again
+			const index = result.parentElement.length - 1;
+			this.currentLists.push({ list: result, parent: this.targetParent, index });
+			return result.nodesAt(index);
+		}
 		if (Array.isArray(result)) {
 			return result.map(item => this.#resolveBranch(item)).flat();
 		}
@@ -3759,19 +4167,14 @@ class IfElse {
 			return [result.getElement()];
 		}
 		if (result instanceof State || result.prototype instanceof State) {
-			const node = result.generateMutable();
+			const node = result.generateMutable(this.targetParent);
+			// the branch is inserted as a whole, so until then this node looks free
+			// and the next use of the same state would take it away
+			node.jetzHeld = true;
 			// the state keeps this node alive; drop it on the next swap so a
 			// detached branch is neither pinned nor updated after unmount
 			this.currentStates.push({ state: result, node });
 			return [node];
-		}
-		if (result instanceof ListState) {
-			// list rendering is delegated to the parent element (stays reactive)
-			this.targetParent.append(result);
-			// remember which parent entry this append created so the swap can
-			// detach exactly these views again
-			this.currentLists.push({ list: result, parent: this.targetParent, index: result.parentElement.length - 1 });
-			return [];
 		}
 		if (result instanceof StateListener) {
 			// a listener renders no node but stays reachable from the parent's
@@ -3781,10 +4184,11 @@ class IfElse {
 			return [];
 		}
 		if (result instanceof Raw) {
-			return Array.from(toNodes(result.get()));
+			const nodes = Array.from(toNodes(result.get()));
+			return _hydration?.nodes(this.targetParent.o, nodes) ?? nodes;
 		}
 		warnStringifiedFunction(result);
-		return [document.createTextNode(result)];
+		return [_hydration?.text(this.targetParent.o, String(result)) ?? document.createTextNode(result)];
 	}
 
 	/** Releases the branch currently on screen (its bindings and nodes). */
@@ -3855,9 +4259,14 @@ class IfElse {
 		});
 		this.currentScope = scoped.scope;
 		this.currentNodes = scoped.value;
-		if (this.currentNodes.length > 0) {
-			this.marker.after(...this.currentNodes);
-		}
+		// hydrated nodes already follow the marker: moving them would drop focus
+		let previous = this.marker;
+		const inPlace = this.currentNodes.every(node => {
+			const follows = previous.nextSibling === node;
+			previous = node;
+			return follows;
+		});
+		if (!inPlace) this.marker.after(...this.currentNodes);
 		this.lastCondition = condition;
 		this.rendered = true;
 	}

@@ -17,8 +17,21 @@ export class Middleware {
     /** Reason of the last denial, inspected by the router/consumers. */
     error = null;
 
+    /** Path requested by the last `redirect()`, followed by the router. */
+    redirectTo = null;
+
     next(data, _continue) {
         return true;
+    }
+
+    /**
+     * Blocks navigation and sends the router to another path instead.
+     * @param {string} path
+     * @returns {false} always `false`, so middleware can `return this.redirect(...)`
+     */
+    redirect(path) {
+        this.redirectTo = path;
+        return this.deny(`redirected to ${path}`);
     }
 
     /**

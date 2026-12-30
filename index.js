@@ -9,4 +9,7 @@ let router = new Router(routeWeb)
 
 Jetz.use(router);
 Jetz.use(new JetzDevtools());
-Jetz.mount(App, find('#app'));
+// takes over a prerendered page, and simply mounts into an empty one
+Jetz.hydrate(App, find('#app'), {
+    onMismatch: info => console.warn('Jetz: hydration mismatch', info)
+});

@@ -33,16 +33,23 @@ export class Router {
 	#routeHeadNodes = [];
 	#lastListenerUrl = null;
 	#defaultTitle;
+	#notFound = null;
+	/** Redirect asked for by the middleware that last denied navigation. */
+	#redirectTo = null;
+	/** Redirects followed in a row, to break middleware that redirect in a cycle. */
+	#redirects = 0;
 	/** Bound listeners kept as fields so destroy() can detach them from window. */
 	#onNavigateEvent = null;
 	#onHashChange = null;
 
 	constructor(...route) {
-		this.#defaultTitle = document.title;
-		if ('navigation' in window) {
-			this.#navigationObserver = window.navigation;
-		}
+		// no window or document here: a server builds a router to resolve() a URL
 		this.#routes = flattenRoutes(route);
+	}
+	/** Sets what is shown when no route matches the URL. */
+	notFound(component, head) {
+		this.#notFound = { component, head };
+		return this;
 	}
 	#initialNavigateListener() {
 		if ('navigation' in window) {
@@ -127,6 +134,15 @@ export class Router {
 		let currentPath = this.#getCurrentUri();
 		let getSavedParams = this.#getSavedParams(currentPath);
 		let defaultPathComponent = this.#getPath(currentPath, getSavedParams);
+		if (this.#redirectTo != null) {
+			const target = this.#takeRedirect();
+			if (target != null) {
+				window.history.replaceState('', '', target);
+				this.#setDefaultPage();
+				return;
+			}
+		}
+		this.#redirects = 0;
 		this.#stateTarget = stateOf(defaultPathComponent)
 	}
 	to(route_name, params) {
@@ -187,7 +203,18 @@ export class Router {
 	browser() {
 		return this.#stateTarget;
 	}
-	#getPath(routename, params) {
+	/** The pending redirect as a URL, or null when a cycle has to be stopped. */
+	#takeRedirect() {
+		const path = this.#fixRoutename(this.#redirectTo);
+		this.#redirectTo = null;
+		if (++this.#redirects > 10) {
+			console.warn(`Jetz Router: too many redirects, stopped at "${path}"`);
+			return null;
+		}
+		return path === '/' ? '/' : `/${path}`;
+	}
+	/** First route matching `routename`; an exact path wins over a `:param` one. */
+	#findRoute(routename) {
 		const exactRoute = this.#routes.find(route => this.#fixRoutename(route.path) === routename);
 		const candidates = exactRoute
 			? [exactRoute, ...this.#routes.filter(route => route !== exactRoute)]
@@ -195,24 +222,71 @@ export class Router {
 		for (let i = 0; i < candidates.length; i++) {
 			const route = candidates[i];
 			const pathParams = this.#matchPath(route.path, routename);
-
-			if (pathParams !== null) {
-				const resolvedParams = Object.keys(pathParams).length > 0
-					? { ...(params && typeof params === 'object' ? params : {}), ...pathParams }
-					: params;
-				let _next = true;
-				if (route.middlewares && route.middlewares.length != 0) {
-					_next = this.verifyMiddlewares(route.middlewares, resolvedParams);
-				}
-				if (_next === true) {
-					this.#saveParams(routename, resolvedParams);
-					this.#applyRouteHead(route, resolvedParams);
-					return toElement(route.component, resolvedParams)
-				} else {
-					return _next;
-				}
+			if (pathParams !== null) return { route, pathParams };
+		}
+		return null;
+	}
+	#allows(route, params) {
+		this.#redirectTo = null;
+		if (!route.middlewares || route.middlewares.length == 0) return true;
+		return this.verifyMiddlewares(route.middlewares, params) === true;
+	}
+	static #mergeParams(params, pathParams) {
+		return Object.keys(pathParams).length > 0
+			? { ...(params && typeof params === 'object' ? params : {}), ...pathParams }
+			: params;
+	}
+	#getPath(routename, params) {
+		const match = this.#findRoute(routename);
+		if (match == null) {
+			this.#redirectTo = null;
+			if (this.#notFound == null) return;
+			this.#applyRouteHead(this.#notFound, params);
+			return toElement(this.#notFound.component, params);
+		}
+		const resolvedParams = Router.#mergeParams(params, match.pathParams);
+		if (!this.#allows(match.route, resolvedParams)) return false;
+		this.#saveParams(routename, resolvedParams);
+		this.#applyRouteHead(match.route, resolvedParams);
+		return toElement(match.route.component, resolvedParams);
+	}
+	#headEntries(route, params) {
+		if (typeof route?.head !== 'function') return [];
+		const content = route.head(params);
+		return (Array.isArray(content) ? content.flat(Infinity) : [content])
+			.filter(entry => entry instanceof JetzElement || entry instanceof HTMLElement);
+	}
+	/**
+	 * Matches a URL without touching the page, history or storage, for server
+	 * rendering. Middleware runs, so call it once per request. The URL's
+	 * fragment is ignored: a server never receives it.
+	 */
+	resolve(url) {
+		const routename = this.#fixRoutename(new URL(url, 'http://localhost').pathname);
+		const match = this.#findRoute(routename);
+		const result = { component: null, params: null, head: [], status: 200, redirect: null };
+		let target = match?.route;
+		if (match == null) {
+			result.status = 404;
+			target = this.#notFound;
+			if (target == null) return result;
+		} else {
+			result.params = Router.#mergeParams(null, match.pathParams);
+			if (!this.#allows(target, result.params)) {
+				result.redirect = this.#redirectTo;
+				result.status = result.redirect == null ? 403 : 302;
+				this.#redirectTo = null;
+				return result;
 			}
 		}
+		result.head = this.#headEntries(target, result.params);
+		result.component = toElement(target.component, result.params);
+		return result;
+	}
+	/** @internal Lets `Jetz.$route.browser()` serve a resolved route on the server. */
+	installStatic(resolution) {
+		this.#stateTarget = stateOf(resolution.component ?? '');
+		return this;
 	}
 	#matchPath(routePath, targetPath) {
 		const routeSegments = this.#fixRoutename(routePath).split('/').filter(Boolean);
@@ -239,12 +313,7 @@ export class Router {
 		this.#routeHeadNodes.forEach(node => node.remove());
 		this.#routeHeadNodes = [];
 		document.title = this.#defaultTitle;
-		if (typeof route.head !== 'function') return;
-
-		const headContent = route.head(params);
-		const entries = (Array.isArray(headContent) ? headContent.flat(Infinity) : [headContent])
-			.filter(entry => entry instanceof JetzElement || entry instanceof HTMLElement);
-		entries.forEach(entry => {
+		this.#headEntries(route, params).forEach(entry => {
 			let node = entry;
 			if (entry instanceof JetzElement) {
 				entry.render();
@@ -264,11 +333,13 @@ export class Router {
 			const isClass = typeof middleware === 'function' && middleware.prototype instanceof Middleware;
 			const instance = isClass ? new middleware() : (middleware instanceof Middleware ? middleware : null);
 			if (instance == null) continue;
+			instance.redirectTo = null;
 			_next = instance.next(params, function () {
 				return true;
 			});
 			// stop at the first middleware that denies navigation
 			if (_next !== true) {
+				this.#redirectTo = instance.redirectTo;
 				return false;
 			}
 		}
@@ -277,6 +348,15 @@ export class Router {
 	#navigate(routename, params) {
 		routename = this.#fixRoutename(routename);
 		let targetComponent = this.#getPath(routename, params);
+		if (this.#redirectTo != null) {
+			const target = this.#takeRedirect();
+			if (target != null) {
+				window.history.replaceState('', '', target);
+				this.#navigate(target, null);
+			}
+			return;
+		}
+		this.#redirects = 0;
 		if (targetComponent) {
 			this.#stateTarget.value = targetComponent;
 		} else {
@@ -286,6 +366,12 @@ export class Router {
 	// REQUIRED
 	install(context) {
 		context[this.#varname] = this;
+		if ('navigation' in window) {
+			this.#navigationObserver = window.navigation;
+		}
+		this.#defaultTitle = document.title;
+		// a prerendered page already carries this route's head: replace, not repeat
+		document.head.querySelectorAll('[data-jetz-head]').forEach(node => node.remove());
 		this.#setDefaultPage();
 		this.#initialNavigateListener();
 	}
@@ -337,11 +423,16 @@ class Link extends JetzArgument {
 		this.params = params;
 	}
 	onAssigned() {
-		if (this.element != null)
-			this.element.on('click', e => {
-				e.preventDefault();
-				Jetz.$route.to(this.routename, this.params);
-			});
+		if (this.element == null) return;
+		const node = this.element.getElement();
+		const name = this.routename;
+		if (node?.tagName === 'A' && !node.hasAttribute('href') && typeof name === 'string') {
+			node.setAttribute('href', /^[#/]/.test(name) ? name : `/${name}`);
+		}
+		this.element.on('click', e => {
+			e.preventDefault();
+			Jetz.$route.to(this.routename, this.params);
+		});
 	}
 }
 

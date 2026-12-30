@@ -4,11 +4,12 @@ import { codeBlock, lesson, lessonExample } from "./docs-layout.js";
 
 const CARD = css`w-full max-w-sm space-y-4 rounded-xl border border-zinc-700 bg-[#09090b] p-5`;
 
-function tutorialSection(title, summary, source, explanation) {
+function tutorialSection(title, summary, source, explanation, demo = null) {
     return div(css`mt-8`,
         h2(css`text-xl font-semibold text-white`, title),
         p(css`mt-2 max-w-3xl text-sm leading-7 text-zinc-400`, summary),
-        div(css`mt-4`, codeBlock(source, "javascript", "Example.js", "JAVASCRIPT", explanation))
+        div(css`mt-4`, codeBlock(source, "javascript", "Example.js", "JAVASCRIPT", explanation)),
+        demo == null ? null : div(css`mt-4`, demo)
     );
 }
 
@@ -176,6 +177,7 @@ export class DocsReactivity extends Component {
                 '    right.value++;\n' +
                 '  });\n' +
                 '}',
+                "The effect reads left and right, but uses runs.peek() when incrementing its counter so it does not subscribe to its own output. Click Update both to change both States in a single batch.",
                 div(CARD,
                     span(css`text-xs font-semibold uppercase tracking-wider text-emerald-400`, "batch()"),
                     p(css`text-sm text-zinc-300`, "left: ", bulkA, " · right: ", bulkB),
@@ -189,8 +191,7 @@ export class DocsReactivity extends Component {
                             });
                         },
                     }, css`rounded-lg bg-emerald-400 px-4 py-2 text-sm font-semibold text-zinc-950`, "Update both")
-                ),
-                "The effect reads left and right, but uses runs.peek() when incrementing its counter so it does not subscribe to its own output. Click Update both to change both States in a single batch."
+                )
             )
         );
     }
