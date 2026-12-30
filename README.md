@@ -5,7 +5,7 @@
 
   <p>
     <a href="https://github.com/devarofi/jetz/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-ISC-blue.svg" alt="License: ISC" /></a>
-    <a href="https://github.com/devarofi/jetz"><img src="https://img.shields.io/badge/version-1.4.0-emerald.svg" alt="Version 1.4.0" /></a>
+    <a href="https://github.com/devarofi/jetz"><img src="https://img.shields.io/badge/version-1.5.0-emerald.svg" alt="Version 1.5.0" /></a>
     <a href="https://github.com/devarofi/jetz/actions"><img src="https://img.shields.io/badge/tests-passing-brightgreen.svg" alt="Tests" /></a>
     <a href="https://rspack.dev"><img src="https://img.shields.io/badge/bundled_with-Rspack-orange.svg" alt="Rspack" /></a>
   </p>
@@ -2394,7 +2394,7 @@ stopObserving();
 
 Render the same components to HTML on the server, then let the browser take over that HTML. Visitors and search engines see the content before any JavaScript runs.
 
-> Server rendering is not part of the published 1.4.0 package yet. Use it from this repository until the next release.
+> Server rendering needs Jetz 1.5.0 or newer.
 
 #### 1. Install
 

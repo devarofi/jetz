@@ -643,7 +643,7 @@ function runMainSuite() {
 	// README: framework level helpers
 	section('framework helpers');
 
-	assert('Jetz.version', Jetz.version, '1.4.0');
+	assert('Jetz.version', Jetz.version, '1.5.0');
 	const styleCount = document.head.querySelectorAll('style').length;
 	Jetz.style('body { margin: 0 }');
 	assert('Jetz.style() injects a style tag', document.head.querySelectorAll('style').length, styleCount + 1);

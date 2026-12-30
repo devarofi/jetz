@@ -139,7 +139,7 @@ const SECTIONS = [
         title: "Server rendering",
         path: "/docs/ssr",
         items: [
-            ["renderToString(app, options)", "Render an app to HTML on the server. Not part of the published 1.4.0 package yet.",
+            ["renderToString(app, options)", "Render an app to HTML on the server. Needs Jetz 1.5.0 or newer.",
                 "import { renderToString } from \"@daevsoft/jetz/server\";\n\nconst { html, head, status, redirect } =\n  renderToString(App, { hydratable: true });"],
             ["renderDocument(template, result)", "Place a render into an HTML page, for prerendering.",
                 "import { renderDocument, renderToString } from \"@daevsoft/jetz/server\";\n\nconst page = renderDocument(template, renderToString(App));"],

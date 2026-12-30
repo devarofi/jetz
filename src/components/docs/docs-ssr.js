@@ -28,7 +28,7 @@ export function DocsSsr() {
                 "npm install @daevsoft/jetz jsdom\n" +
                 "npm install --save-dev esbuild",
                 "bash", "Terminal",
-                "Server rendering is not part of the published 1.4.0 package yet. Use it from the Jetz repository until the next release."
+                "Server rendering needs Jetz 1.5.0 or newer."
             ),
         tutorialSection(
                 "Step 2: Write one app for both sides",
