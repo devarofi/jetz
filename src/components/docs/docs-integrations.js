@@ -1,4 +1,4 @@
-import { Dispatcher, computed, createList, effect, html, listOf, loop, range, stateOf } from "../../lib/jetz.js";
+import { Dispatcher, computed, createList, effect, html, listOf, loop, onMount, range, stateOf } from "../../lib/jetz.js";
 import { JetzSession } from "../../lib/jetz-session.js";
 import { button, css, div, find, h2, inputText, p, span } from "../../lib/jetz-ui.js";
 import { lesson, lessonExample } from "./docs-layout.js";
@@ -12,7 +12,9 @@ export function DocsIntegrations() {
     const draft = stateOf(session.get("draft", ""));
     const draftLabel = computed(() => draft.value || "(empty)");
     effect(() => { session.set("draft", draft.value); });
-    const utilLog = stateOf("Helpers run against this page.");
+    const found = stateOf("checking…");
+    // look for the element once this page is actually in the document
+    onMount(() => { found.value = find("#app") ? "yes" : "no"; });
     const busLog = stateOf("No event dispatched yet.");
     const bus = new Dispatcher((action, payload) => {
         busLog.value = `${action}: ${payload.title}`;
@@ -43,7 +45,7 @@ export function DocsIntegrations() {
                     onclick: () => { session.destroy(); draft.value = ""; },
                 })
             ),
-            "JetzSession reads and saves the draft in sessionStorage. The input is bound to draft, and computed() supplies fallback text when it is empty. effect() saves every change. Click Forget to remove the saved session data and clear the input."
+            "JetzSession reads and saves the draft in sessionStorage. The input is bound to draft, and computed() supplies fallback text when it is empty. effect() saves every change. Click Forget to reset the session and clear the input. Every JetzSession shares one sessionStorage entry, so destroy() resets them all."
         ),
         div(css`mt-8 grid gap-4 md:grid-cols-2`,
             div(css`rounded-xl border border-zinc-800 bg-zinc-900/60 p-5`,
@@ -56,31 +58,34 @@ export function DocsIntegrations() {
             )
         ),
         div(css`mt-4`, lessonExample(
-            'import { createList, range, stateOf } from "@daevsoft/jetz";\n' +
+            'import { createList, range } from "@daevsoft/jetz";\n' +
             'import { p } from "@daevsoft/jetz/ui";\n\n' +
-            'const utilLog = stateOf("Helpers run against this page.");\n\n' +
             'p("range: ", range(1, 5).join(", ")); // [1, 2, 3, 4, 5]\n' +
-            'p("cards: ", createList(3, i => `card-${i}`).join(", ")); // ["card-0", "card-1", "card-2"]\n' +
-            'p(utilLog);',
+            'p("cards: ", createList(3, i => `card-${i}`).join(", ")); // ["card-0", "card-1", "card-2"]',
             div(CARD,
                 span(EYEBROW, "range() + createList()"),
                 p(css`mt-4 text-sm text-zinc-300`, "range: ", range(1, 5).join(", ")),
-                p(css`mt-1 text-sm text-zinc-300`, "cards: ", createList(3, i => `card-${i}`).join(", ")),
-                p(css`mt-3 text-xs text-zinc-500`, utilLog)
+                p(css`mt-1 text-sm text-zinc-300`, "cards: ", createList(3, i => `card-${i}`).join(", "))
             ),
             "range(1, 5) makes an array of five numbers. createList() builds three labels by calling the provided function with each index. The p() elements show the resulting values."
         )),
         div(css`mt-4`, lessonExample(
-            'import { html } from "@daevsoft/jetz";\n' +
-            'import { find } from "@daevsoft/jetz/ui";\n\n' +
-            'div(html("<strong>Trusted markup</strong>"));\n' +
-            'p("find(\'#app\') found: ", find("#app") ? "yes" : "no");',
+            'import { html, onMount, stateOf } from "@daevsoft/jetz";\n' +
+            'import { div, find, p } from "@daevsoft/jetz/ui";\n\n' +
+            'function Helpers() {\n' +
+            '  const found = stateOf("checking…");\n' +
+            '  onMount(() => { found.value = find("#app") ? "yes" : "no"; });\n\n' +
+            '  return div(\n' +
+            '    div(html("<strong>Trusted markup</strong>")),\n' +
+            '    p("find(\'#app\') found: ", found)\n' +
+            '  );\n' +
+            '}',
             div(CARD,
                 span(EYEBROW, "html() + find()"),
                 div(css`mt-4 text-sm text-zinc-200`, html("<strong>Trusted markup</strong>")),
-                p(css`mt-3 text-xs text-zinc-500`, "find('#app') found: ", find("#app") ? "yes" : "no")
+                p(css`mt-3 text-xs text-zinc-500`, "find('#app') found: ", found)
             ),
-            "html() inserts the supplied HTML into the page, so only use markup you trust. find('#app') looks for an element with that id and the paragraph reports whether it exists."
+            "html() inserts the supplied HTML into the page, so only use markup you trust. onMount() runs once the elements are on the page, which is when find('#app') can look for that id."
         )),
         div(css`mt-4`, lessonExample(
             'import { Dispatcher, stateOf } from "@daevsoft/jetz";\n' +
@@ -104,30 +109,30 @@ export function DocsIntegrations() {
             "The Dispatcher sends the action name and payload to its handler. Clicking the button dispatches todos/add; the handler reads payload.title and writes a message to busLog, which updates the paragraph."
         )),
         div(css`mt-4`, lessonExample(
-            'import { Dispatcher, stateOf } from "@daevsoft/jetz";\n' +
+            'import { Dispatcher, listOf, stateOf } from "@daevsoft/jetz";\n' +
             'import { button, p } from "@daevsoft/jetz/ui";\n\n' +
             '// 1. Define action types upfront — like Flux / Pinia action names\n' +
             'const ACTIONS = { REFRESH: "REFRESH", CLEAR: "CLEAR" };\n\n' +
-            'const users   = stateOf([]);\n' +
-            'const orders  = stateOf([]);\n' +
+            'const users   = listOf();\n' +
+            'const orders  = listOf();\n' +
             'const summary = stateOf("press Refresh");\n\n' +
             'const d = new Dispatcher();\n\n' +
-            '// 2. Each subscriber = a store slice; guard by action type\n' +
-            'd.subscribe("users", (action) => {\n' +
-            '  if (action === ACTIONS.REFRESH) users.value  = [{ id: 1 }, { id: 2 }];\n' +
-            '  if (action === ACTIONS.CLEAR)   users.value  = [];\n' +
-            '});\n\n' +
-            'd.subscribe("orders", (action) => {\n' +
-            '  if (action === ACTIONS.REFRESH) orders.value = [{ id: 10 }];\n' +
-            '  if (action === ACTIONS.CLEAR)   orders.value = [];\n' +
-            '});\n\n' +
-            '// 3. "summary" is registered first but needs fresh data from both stores.\n' +
+            '// 2. "summary" is registered first but needs fresh data from both stores.\n' +
             '//    waitFor() forces "users" and "orders" to run before this handler reads them.\n' +
             'd.subscribe("summary", (action) => {\n' +
             '  d.waitFor(["users", "orders"]);\n' +
             '  if (action === ACTIONS.REFRESH)\n' +
-            '    summary.value = `${users.value.length} user(s), ${orders.value.length} order(s)`;\n' +
+            '    summary.value = `${users.size} user(s), ${orders.size} order(s)`;\n' +
             '  if (action === ACTIONS.CLEAR) summary.value = "cleared";\n' +
+            '});\n\n' +
+            '// 3. Each subscriber = a store slice; guard by action type\n' +
+            'd.subscribe("users", (action) => {\n' +
+            '  if (action === ACTIONS.REFRESH) users.set([{ id: 1 }, { id: 2 }]);\n' +
+            '  if (action === ACTIONS.CLEAR)   users.set([]);\n' +
+            '});\n\n' +
+            'd.subscribe("orders", (action) => {\n' +
+            '  if (action === ACTIONS.REFRESH) orders.set([{ id: 10 }]);\n' +
+            '  if (action === ACTIONS.CLEAR)   orders.set([]);\n' +
             '});\n\n' +
             '// 4. Dispatch a known action — readable and self-documenting\n' +
             'button("Refresh", { onclick: () => d.dispatch(ACTIONS.REFRESH) });\n' +
@@ -137,26 +142,38 @@ export function DocsIntegrations() {
             "Define action-type constants first (like Flux or Pinia). Each named subscriber acts as a store slice and guards with if (action === ...) before mutating state. waitFor([\"users\",\"orders\"]) guarantees the two stores run to completion before \"summary\" reads them — even though \"summary\" was registered first."
         )),
         div(css`mt-4`, lessonExample(
-            'import { Dispatcher, listOf, stateOf } from "@daevsoft/jetz";\n' +
-            'import { button, inputText, p } from "@daevsoft/jetz/ui";\n\n' +
-            'const ACTIONS = { ADD: "ADD", REMOVE: "REMOVE" };\n\n' +
-            'const todos = listOf();\n' +
-            'const input = stateOf("");\n' +
-            'const d = new Dispatcher();\n\n' +
-            '// Payload is the second arg \u2014 destructure any shape you need\n' +
-            'd.subscribe("todos", (action, payload) => {\n' +
-            '  if (action === ACTIONS.ADD && payload.title.trim())\n' +
-            '    todos.push({ id: Date.now(), title: payload.title.trim() });\n' +
-            '  if (action === ACTIONS.REMOVE)\n' +
-            '    todos.remove(todos.find(t => t.id === payload.id)[0]);\n' +
-            '});\n\n' +
-            '// Pass the payload as the second argument to dispatch()\n' +
-            'button("Add", {\n' +
-            '  onclick: () => d.dispatch(ACTIONS.ADD, { title: input.value })\n' +
-            '});\n' +
-            'button("\u2715", {\n' +
-            '  onclick: () => d.dispatch(ACTIONS.REMOVE, { id: todo.id })\n' +
-            '});',
+            "import { Dispatcher, listOf, loop, stateOf } from \"@daevsoft/jetz\";\n" +
+            "import { button, div, inputText, p } from \"@daevsoft/jetz/ui\";\n" +
+            "\n" +
+            "const ACTIONS = { ADD: \"ADD\", REMOVE: \"REMOVE\" };\n" +
+            "const todos = listOf();\n" +
+            "const input = stateOf(\"\");\n" +
+            "const d = new Dispatcher();\n" +
+            "\n" +
+            "// the second argument of dispatch() arrives as payload\n" +
+            "d.subscribe(\"todos\", (action, payload) => {\n" +
+            "  if (action === ACTIONS.ADD && payload.title.trim()) {\n" +
+            "    todos.push({ id: Date.now(), title: payload.title.trim() });\n" +
+            "    input.value = \"\";\n" +
+            "  }\n" +
+            "  if (action === ACTIONS.REMOVE) {\n" +
+            "    const item = todos.find(t => t.id === payload.id)[0];\n" +
+            "    if (item) todos.remove(item);\n" +
+            "  }\n" +
+            "});\n" +
+            "\n" +
+            "div(\n" +
+            "  inputText({ bind: input, placeholder: \"Task title…\" }),\n" +
+            "  button(\"Add\", {\n" +
+            "    onclick: () => d.dispatch(ACTIONS.ADD, { title: input.value })\n" +
+            "  }),\n" +
+            "  loop(todos, todo => div(\n" +
+            "    p(todo.title),\n" +
+            "    button(\"✕\", {\n" +
+            "      onclick: () => d.dispatch(ACTIONS.REMOVE, { id: todo.id })\n" +
+            "    })\n" +
+            "  ))\n" +
+            ");",
             DispatcherPayloadDemo(),
             "dispatch(action, payload) passes any value as the second argument. The subscriber receives it as (action, payload) \u2014 an object, string, number, whatever fits. Multiple extra args are also supported: dispatch(action, a, b) \u2192 handler(action, a, b)."
         )),
@@ -167,28 +184,28 @@ export function DocsIntegrations() {
 function DispatcherFanOutDemo() {
     const ACTIONS = { REFRESH: "REFRESH", CLEAR: "CLEAR" };
 
-    const users   = stateOf([]);
-    const orders  = stateOf([]);
+    const users   = listOf();
+    const orders  = listOf();
     const summary = stateOf("press Refresh");
 
     const d = new Dispatcher();
 
-    d.subscribe("users", (action) => {
-        if (action === ACTIONS.REFRESH) users.value  = [{ id: 1 }, { id: 2 }];
-        if (action === ACTIONS.CLEAR)   users.value  = [];
-    });
-
-    d.subscribe("orders", (action) => {
-        if (action === ACTIONS.REFRESH) orders.value = [{ id: 10 }];
-        if (action === ACTIONS.CLEAR)   orders.value = [];
-    });
-
     d.subscribe("summary", (action) => {
         d.waitFor(["users", "orders"]);
         if (action === ACTIONS.REFRESH)
-            summary.value = `${users.value.length} user(s), ${orders.value.length} order(s)`;
+            summary.value = `${users.size} user(s), ${orders.size} order(s)`;
         if (action === ACTIONS.CLEAR)
             summary.value = "cleared";
+    });
+
+    d.subscribe("users", (action) => {
+        if (action === ACTIONS.REFRESH) users.set([{ id: 1 }, { id: 2 }]);
+        if (action === ACTIONS.CLEAR)   users.set([]);
+    });
+
+    d.subscribe("orders", (action) => {
+        if (action === ACTIONS.REFRESH) orders.set([{ id: 10 }]);
+        if (action === ACTIONS.CLEAR)   orders.set([]);
     });
 
     return div(CARD,

@@ -143,7 +143,8 @@ export class Router {
 			}
 		}
 		this.#redirects = 0;
-		this.#stateTarget = stateOf(defaultPathComponent)
+		// a denied first page shows nothing, not the text "false"
+		this.#stateTarget = stateOf(defaultPathComponent === false ? '' : defaultPathComponent)
 	}
 	to(route_name, params) {
 		// An explicit hash target (`to('#/product')`) opts that navigation
@@ -408,10 +409,37 @@ export function group(path, { middlewares = [], routes = [] } = {}) {
 }
 
 export function link(routename, element, params = null) {
+	// without an href a link is neither focusable nor crawlable; the element may
+	// not be rendered yet, so this is applied when it is
+	element.append(new Href(routename));
 	return element.on('click', e => {
+		if (opensElsewhere(e)) return;
 		e.preventDefault();
 		Jetz.$route.to(routename, params)
 	})
+}
+
+/** A modified or non-primary click asks the browser for a new tab or window. */
+function opensElsewhere(e) {
+	return e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button > 0;
+}
+
+/** Gives an anchor the address its router link leads to. */
+function setHref(element, name) {
+	const node = element?.getElement();
+	if (node?.tagName === 'A' && !node.hasAttribute('href') && typeof name === 'string') {
+		node.setAttribute('href', /^[#/]/.test(name) ? name : `/${name}`);
+	}
+}
+
+class Href extends JetzArgument {
+	constructor(routename) {
+		super();
+		this.routename = routename;
+	}
+	onAssigned() {
+		setHref(this.element, this.routename);
+	}
 }
 
 class Link extends JetzArgument {
@@ -424,12 +452,9 @@ class Link extends JetzArgument {
 	}
 	onAssigned() {
 		if (this.element == null) return;
-		const node = this.element.getElement();
-		const name = this.routename;
-		if (node?.tagName === 'A' && !node.hasAttribute('href') && typeof name === 'string') {
-			node.setAttribute('href', /^[#/]/.test(name) ? name : `/${name}`);
-		}
+		setHref(this.element, this.routename);
 		this.element.on('click', e => {
+			if (opensElsewhere(e)) return;
 			e.preventDefault();
 			Jetz.$route.to(this.routename, this.params);
 		});

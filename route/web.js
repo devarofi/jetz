@@ -17,6 +17,7 @@ import { DocsComposition } from "../src/components/docs/docs-composition.js";
 import { DocsReactiveState } from "../src/components/docs/docs-reactive-state.js";
 import { DocsComponents } from "../src/components/docs/docs-components.js";
 import { DocsRouting } from "../src/components/docs/docs-routing.js";
+import { DocsSsr } from "../src/components/docs/docs-ssr.js";
 import { DocsNextSteps } from "../src/components/docs/docs-next-steps.js";
 import { DocsElements } from "../src/components/docs/docs-elements.js";
 import { DocsReactivity } from "../src/components/docs/docs-reactivity.js";
@@ -33,7 +34,7 @@ import {
 import { KanbanPage } from "../src/components/my/tryme.js";
 import { SampleGrid } from "../src/components/my/sample-grid.js";
 
-const SITE_URL = 'https://devarofi.github.io/jetz';
+const SITE_URL = 'https://jetz.vercel.app';
 
 function seoHead(pageTitle, description, routePath = "/") {
     const canonicalUrl = `${SITE_URL}${routePath === "/" ? "" : routePath}`;
@@ -48,6 +49,7 @@ function seoHead(pageTitle, description, routePath = "/") {
         meta({ property: "og:type", content: "website" }),
         meta({ property: "og:url", content: canonicalUrl }),
         meta({ property: "og:site_name", content: "Jetz" }),
+        meta({ property: "og:image", content: `${SITE_URL}/img/logo/small.png` }),
         meta({ name: "twitter:card", content: "summary_large_image" }),
         meta({ name: "twitter:title", content: fullTitle }),
         meta({ name: "twitter:description", content: description }),
@@ -88,6 +90,7 @@ export let routeWeb = [
             route('/performance', docsTitled(DocsPerformance, "Large data sets", "Handle large data sets and performance-sensitive UI work with efficient Jetz patterns.", "/docs/performance")),
             route('/components', docsTitled(DocsComponents, "Components", "Create reusable Jetz components with state, lifecycle methods, and clean composition patterns.", "/docs/components")),
             route('/routing', docsTitled(DocsRouting, "Routing & middleware", "Route between pages, guard access with middleware, and manage SEO-friendly metadata in Jetz.", "/docs/routing")),
+            route('/ssr', docsTitled(DocsSsr, "Server rendering", "Render Jetz apps to HTML on the server or at build time, then hydrate them in the browser.", "/docs/ssr")),
             route('/integrations', docsTitled(DocsIntegrations, "Sessions & utilities", "Integrate Jetz sessions and utilities for persistent state, navigation, and app tooling.", "/docs/integrations")),
             route('/global-state', docsTitled(DocsGlobalState, "Global state with Dispatcher", "Build a shared global store with Dispatcher slices, waitFor() dependencies, and real components dispatching actions.", "/docs/global-state")),
             route('/devtools', docsTitled(DocsDevtools, "DevTools & testing", "Use Jetz DevTools and testing utilities to inspect state, debug routes, and validate app behavior.", "/docs/devtools")),

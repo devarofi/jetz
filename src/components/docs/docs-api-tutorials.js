@@ -18,6 +18,7 @@ export function DocsApiState() {
             'import { rememberOf, stateOf } from "@daevsoft/jetz";\n\n' +
             'const count = stateOf(0);\n' +
             'count.value++;\n\n' +
+            '// saved per page path: another page with the same key has its own value\n' +
             'const theme = rememberOf("settings.theme", "light");\n' +
             'theme.value = "dark"; // saved to localStorage\n' +
             'console.log(theme.value);',
@@ -25,16 +26,17 @@ export function DocsApiState() {
         ),
         tutorial(
             "2. Use shallow State for records",
-            "stateOf() makes nested values reactive too. For a large record or table row, shallowStateOf() (also available as rowOf()) tracks the record as one unit. Change fields with set(), or call touchRow() after directly changing a field. rawOf() reads the plain record without tracking it.",
+            "stateOf() makes nested values reactive too. For a large record or table row, shallowStateOf() (also available as rowOf()) tracks the record as one unit. Change fields with set() or by assigning them. rawOf() reads and writes the plain record without tracking or notifying; call touchRow() after such a silent change.",
             'import { rawOf, rowOf, shallowStateOf, touchRow } from "@daevsoft/jetz";\n\n' +
             'const person = rowOf({ id: 1, name: "Ada", score: 10 });\n' +
             'const settings = shallowStateOf({ compact: false });\n\n' +
             'person.set({ score: 11 }); // update and notify\n' +
-            'person.name = "Ada Lovelace";\n' +
-            'touchRow(person); // notify after direct mutation\n' +
+            'person.name = "Ada Lovelace"; // assignment notifies too\n' +
+            'rawOf(person).score = 12; // silent ...\n' +
+            'touchRow(person); // ... until reported\n' +
             'const plainPerson = rawOf(person); // untracked read\n' +
             'settings.set({ compact: true });',
-            "rowOf() is a convenient alias for shallowStateOf(). set() applies a patch and notifies Jetz. If you assign a field directly, call touchRow() to notify the page. Use rawOf() when examining a row in code that should not subscribe to its changes."
+            "rowOf() is a convenient alias for shallowStateOf(). set() applies a patch and notifies Jetz, and so does assigning a field. Call touchRow() after changing the raw record or a nested object. Use rawOf() when examining a row in code that should not subscribe to its changes."
         ),
         tutorial(
             "3. Derive values and run side effects",
@@ -68,7 +70,7 @@ export function DocsApiState() {
             'import { computed, listOf } from "@daevsoft/jetz";\n\n' +
             '// store/cart.js — created once, shared by every importer\n' +
             'const items = listOf();\n\n' +
-            'export const cartCount = computed(() => items.size);\n' +
+            'export const cartCount = computed(() => items.value.length);\n' +
             'export function addToCart(title, price) {\n' +
             '  items.push({ title, price });\n' +
             '}\n\n' +
@@ -95,23 +97,24 @@ export function DocsApiCollections() {
             "listOf() creates a reactive list. Add, remove, or replace entries with its list methods, then use loop() to create an element for each item. When items have stable IDs, pass a key function so Jetz can match each item with the correct element.",
             'import { listOf, loop } from "@daevsoft/jetz";\n' +
             'import { button, li, ul } from "@daevsoft/jetz/ui";\n\n' +
+            'let nextId = 3;\n' +
             'const tasks = listOf(\n' +
             '  { id: 1, title: "Read the guide" },\n' +
             '  { id: 2, title: "Build an example" }\n' +
             ');\n\n' +
             'ul(loop(tasks, task => task.id, task => li(task.title)));\n' +
             'button("Add task", {\n' +
-            '  onclick: () => tasks.push({ id: 3, title: "Try Jetz" })\n' +
+            '  onclick: () => tasks.push({ id: nextId++, title: "Try Jetz" })\n' +
             '});',
             "loop() receives the list, a key function, and a render function. The key is the task ID. Calling push() adds an item and updates the rendered list."
         ),
         tutorial(
-            "2. Use unique sequences and conditions",
-            "sequenceOf() is a list that keeps string and number values unique. ifElse() chooses between two values or pieces of UI. For several content blocks, put _if(), _elseif(), and _else inside the elements they control.",
+            "2. Use sequences and conditions",
+            "sequenceOf() is a list that wraps strings and numbers so that equal values remain separate items. ifElse() chooses between two values or pieces of UI. For several content blocks, put _if(), _elseif(), and _else inside the elements they control.",
             'import { _else, _elseif, _if, ifElse, sequenceOf, stateOf } from "@daevsoft/jetz";\n' +
             'import { div, p } from "@daevsoft/jetz/ui";\n\n' +
             'const tags = sequenceOf("news", "design");\n' +
-            'tags.push("news"); // duplicate is ignored\n' +
+            'tags.push("news"); // now holds two separate "news" items\n' +
             'const status = stateOf("loading");\n\n' +
             'div(\n' +
             '  p("Message: ", ifElse(\n' +
@@ -123,11 +126,11 @@ export function DocsApiCollections() {
             '  div(_elseif(() => status.value === "error"), p("Try again")),\n' +
             '  div(_else, p("Finished"))\n' +
             ');',
-            "sequenceOf() ignores duplicate primitive values. ifElse() returns one of two branches inline. The _if/_elseif/_else helpers select one block of content; change status.value to see another branch."
+            "Pushing an equal value to a sequence adds a separate item. ifElse() returns one of two branches inline. The _if/_elseif/_else helpers select one block of content; change status.value to see another branch."
         ),
         tutorial(
             "3. Build and flatten arrays",
-            "createList() calls a function once for each index and returns a normal array. range() creates the numbers from its first argument through its second argument, including both ends. flatMap() flattens nested arrays by one level.",
+            "createList() calls a function once for each index and returns a normal array. range() creates the numbers from its first argument through its second argument, including both ends. flatMap() flattens nested arrays at any depth.",
             'import { createList, flatMap, range } from "@daevsoft/jetz";\n\n' +
             'const pageNumbers = range(1, 4); // [1, 2, 3, 4]\n' +
             'const labels = createList(3, index => `Page ${index + 1}`);\n' +
@@ -170,7 +173,7 @@ export function DocsApiComponents() {
         tutorial(
             "2. Use lifecycle hooks in function components",
             "Function components use onCreate(), onMount(), onUpdate(), and onDestroy() hooks. Call hooks while the function is being invoked by Jetz as a component, such as when it is passed to div().",
-            'import { onCreate, onDestroy, onMount, onUpdate, stateOf } from "@daevsoft/jetz";\n' +
+            'import { Jetz, onCreate, onDestroy, onMount, onUpdate, stateOf } from "@daevsoft/jetz";\n' +
             'import { button, div, p } from "@daevsoft/jetz/ui";\n\n' +
             'function Clock() {\n' +
             '  const time = stateOf(new Date().toLocaleTimeString());\n' +
@@ -187,7 +190,7 @@ export function DocsApiComponents() {
             '    onclick: () => time.value = new Date().toLocaleTimeString()\n' +
             '  }));\n' +
             '}\n\n' +
-            'div(Clock); // Jetz invokes Clock as a component',
+            'Jetz.mount(div(Clock), "#app"); // Jetz invokes Clock as a component',
             "Passing Clock to div() lets Jetz invoke it and register its hooks. A direct call such as Clock() is an ordinary JavaScript call and does not create a Jetz component lifecycle."
         ),
         tutorial(
@@ -199,7 +202,7 @@ export function DocsApiComponents() {
             'const router = new Router(route("/", Home));\n' +
             'Jetz.use(router);\n' +
             'Jetz.style(".notice { color: teal; }");\n' +
-            'Jetz.mount(div(Home), "#app");\n\n' +
+            'Jetz.mount(() => div(router.browser()), "#app");\n\n' +
             '// When this app is no longer needed:\n' +
             'Jetz.unmount("#app");',
             "Install plugins before mounting the app that uses them. Mount into an existing page element, then unmount the same container when the app is removed so component cleanup hooks can run."
@@ -283,7 +286,8 @@ export function DocsApiApplication() {
             '  route("/", Home),\n' +
             '  group("/help", { routes: [route("/faq", FAQ)] })\n' +
             ');\n' +
-            'Jetz.use(router);\n\n' +
+            'Jetz.use(router);\n' +
+            'Jetz.mount(() => div(router.browser()), "#app");\n\n' +
             'const faqLink = link("/help/faq", a("Read the FAQ"));\n' +
             'button("Open FAQ", asLink("/help/faq"));\n' +
             'button("Back", asBackLink);\n' +
@@ -323,23 +327,22 @@ export function DocsApiApplication() {
         ),
         tutorial(
             "3. Save browser-session data",
-            "JetzSession stores values in sessionStorage, which lasts for the current browser tab session. sessionOf() creates a standalone session-backed object whose properties save automatically when assigned.",
+            "JetzSession stores values in sessionStorage, which lasts for the current browser tab session. sessionOf() creates an object whose properties save automatically when assigned. All sessions share one storage entry, so use a single store per app.",
             'import { Jetz } from "@daevsoft/jetz";\n' +
             'import { JetzSession, sessionOf } from "@daevsoft/jetz/session";\n\n' +
             'const session = new JetzSession({ draft: "" });\n' +
             'session.set("draft", "First version");\n' +
             'const savedDraft = session.get("draft", "");\n' +
             'session.has("draft"); // true\n\n' +
-            'const preferences = sessionOf({ density: "comfortable" });\n' +
-            'preferences.density = "compact"; // saved automatically\n\n' +
+            '// sessionOf({ density: "comfortable" }) is the property-style alternative\n\n' +
             'Jetz.use(session); // available as Jetz.$session\n' +
             '// session.destroy() clears this session data',
-            "Use get() with a default to read a value, set() to save it, and has() to check whether it exists. sessionOf() saves property assignments automatically. Install a JetzSession with Jetz.use() when the app should share it through Jetz.$session."
+            "Use get() with a default to read a value, set() to save it, and has() to check whether it exists. Install a JetzSession with Jetz.use() when the app should share it through Jetz.$session."
         ),
         tutorial(
             "4. Send actions and test the app",
-            "Dispatcher sends a named action to the callback passed to its constructor and to any subscribed handlers. JetzDevtools and JTest are development tools: install DevTools to inspect a running app, and use JTest to mount and query a component in a test.",
-            'import { Dispatcher } from "@daevsoft/jetz";\n' +
+            "Dispatcher sends a named action to the callback passed to its constructor and to any subscribed handlers. JetzDevtools and JTest are development tools: install DevTools to inspect a running app, and use JTest to render and query an element in a test.",
+            'import { Dispatcher, Jetz } from "@daevsoft/jetz";\n' +
             'import { JetzDevtools } from "@daevsoft/jetz/devtools";\n' +
             'import { JTest } from "@daevsoft/jetz/test";\n\n' +
             'import { button, div } from "@daevsoft/jetz/ui";\n\n' +

@@ -21,7 +21,8 @@ class JTest {
         return this;
     }
     text(){
-        return this.currentElement.innerText;
+        // jsdom has no innerText
+        return this.currentElement.innerText ?? this.currentElement.textContent;
     }
     html(){
         return this.currentElement.innerHTML;

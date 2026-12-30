@@ -694,7 +694,6 @@ export declare const Jetz: {
     /** Mounts a JetzElement or Component into a DOM container. */
     mount(app: any, container: HTMLElement | string, options?: { onStart?: () => void; onLoad?: () => void }): void;
 
-    /** Unmounts a container and runs onDestroy lifecycles. */
     /**
      * Takes over markup from renderToString(app, { hydratable: true }).
      * On an empty container this is mount().
@@ -705,6 +704,7 @@ export declare const Jetz: {
         onMismatch?: (info: { expected: string; found: string; path: string }) => void;
     }): void;
 
+    /** Unmounts a container and runs onDestroy lifecycles. */
     unmount(container: HTMLElement | string): void;
 
     /** Injects a style tag with CSS rules into `<head>`. */

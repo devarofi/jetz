@@ -1,6 +1,6 @@
 import { Component, batch, computed, effect, stateOf } from "../../lib/jetz.js";
-import { button, css, div, h2, inputText, p, span } from "../../lib/jetz-ui.js";
-import { codeBlock, lesson, lessonExample } from "./docs-layout.js";
+import { button, css, div, h2, inputNumber, p, span } from "../../lib/jetz-ui.js";
+import { codeBlock, lesson, lessonExample, previewPanel } from "./docs-layout.js";
 
 const CARD = css`w-full max-w-sm space-y-4 rounded-xl border border-zinc-700 bg-[#09090b] p-5`;
 
@@ -17,7 +17,7 @@ export class DocsReactivity extends Component {
     render() {
         const price = stateOf(25);
         const quantity = stateOf(2);
-        const total = computed(() => price.value * quantity.value);
+        const total = computed(() => Number(price.value) * Number(quantity.value));
         const log = stateOf("Change price or quantity to re-run the effect.");
         const renders = stateOf(0);
         const bulkA = stateOf(1);
@@ -37,19 +37,26 @@ export class DocsReactivity extends Component {
             "Reactive code responds to State values that it reads. Use computed() when you need a value derived from other values, and effect() when you need to synchronize with something outside the UI. Follow these examples to understand dependency tracking, cleanup, safe reads, and grouped updates.",
             lessonExample(
                 'import { computed, effect, stateOf } from "@daevsoft/jetz";\n' +
-                'import { inputText, p } from "@daevsoft/jetz/ui";\n\n' +
+                'import { div, inputNumber, p } from "@daevsoft/jetz/ui";\n\n' +
                 'const price = stateOf(25);\n' +
                 'const quantity = stateOf(2);\n' +
-                'const total = computed(() => price.value * quantity.value);\n\n' +
+                '// bound inputs hand back text, so convert before calculating\n' +
+                'const total = computed(() => Number(price.value) * Number(quantity.value));\n' +
+                'const log = stateOf("");\n\n' +
                 'effect(() => {\n' +
-                '  console.log(`Total: $${total.value}`);\n' +
+                '  log.value = `Total is $${total.value} (${quantity.value} x $${price.value}).`;\n' +
                 '});\n\n' +
-                'price.value = 30; // total updates and the effect runs again',
+                'div(\n' +
+                '  inputNumber({ bind: price }),\n' +
+                '  inputNumber({ bind: quantity }),\n' +
+                '  p("Total: $", total),\n' +
+                '  p(log)\n' +
+                ');',
                 div(css`w-full max-w-sm space-y-4 rounded-xl border border-zinc-700 bg-[#09090b] p-5`,
                     span(css`text-xs font-semibold uppercase tracking-wider text-emerald-400`, "Computed + effect"),
                     div(css`grid grid-cols-2 gap-3`,
-                        inputText({ bind: price, type: "number", "aria-label": "Price" }, css`min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white`),
-                        inputText({ bind: quantity, type: "number", "aria-label": "Quantity" }, css`min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white`)
+                        inputNumber({ bind: price, "aria-label": "Price" }, css`min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white`),
+                        inputNumber({ bind: quantity, "aria-label": "Quantity" }, css`min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white`)
                     ),
                     p(css`text-base font-semibold text-white`, "Total: $", total),
                     p(css`text-sm text-zinc-400`, log)
@@ -87,7 +94,8 @@ export class DocsReactivity extends Component {
                 "Step 2b: Clean up before the next run",
                 "When the callback returns a function, Jetz treats it as that run's teardown. It runs before the next pass and once more when the effect stops, which is how an effect releases what the previous pass created.",
                 'import { effect, stateOf } from "@daevsoft/jetz";\n\n' +
-                'const pollEvery = stateOf(5000);\n\n' +
+                'const pollEvery = stateOf(5000);\n' +
+                'const loadFeed = () => console.log("poll");\n\n' +
                 'const stop = effect(() => {\n' +
                 '  const timer = setInterval(loadFeed, pollEvery.value);\n' +
                 '  return () => clearInterval(timer);\n' +
@@ -106,14 +114,15 @@ export class DocsReactivity extends Component {
                 '}, { immediate: false });\n\n' +
                 'query.value = "jetz"; // logs: search: "" -> "jetz"\n' +
                 'stop(); // no longer watching',
-                "Pass a State, a getter that reads States, or an array of either. An object made with stateOf({ ... }) or a rowOf() record is not a source on its own - watch a getter over the field instead, such as () => row.score. Options: immediate runs the callback during setup with oldValue as null, once stops it after the first run, and the third callback argument registers cleanup for the next run."
+                "Pass a State, a getter that reads States, or an array of either. An object made with stateOf({ ... }) or a rowOf() record is not a source on its own - watch a getter over the field instead, such as () => row.score. Options: immediate runs the callback during setup with oldValue as undefined, once stops it after the first run, and the third callback argument registers cleanup for the next run."
             ),
             tutorialSection(
                 "Step 2d: Read a value without subscribing to it",
                 "untrack(fn) returns the result of fn while skipping dependency tracking for every read inside it. Use state.peek() for one value, and untrack() for an expression or a call that reads several.",
                 'import { effect, stateOf, untrack } from "@daevsoft/jetz";\n\n' +
                 'const page = stateOf(1);\n' +
-                'const filter = stateOf("");\n\n' +
+                'const filter = stateOf("");\n' +
+                'const sendReport = (page, filter) => console.log(page, filter);\n\n' +
                 'effect(() => {\n' +
                 '  // runs again when page changes, but not when filter changes\n' +
                 '  sendReport(page.value, untrack(() => filter.value));\n' +
@@ -137,7 +146,7 @@ export class DocsReactivity extends Component {
             div(css`mt-8 rounded-xl border border-amber-400/20 bg-amber-400/5 p-5`,
                 h2(css`text-base font-semibold text-amber-200`, "Avoid effects that trigger themselves"),
                 p(css`mt-2 text-sm leading-7 text-zinc-300`,
-                    "An effect that reads a State and then writes to that same State usually schedules itself again. Prefer computed() when a value is derived from another value. If an effect must compare its output before writing, read that output with peek()."
+                    "An effect that reads a State and then writes to that same State runs again only when something else changes it. Inside batch() it keeps scheduling itself until Jetz stops it. Prefer computed() when a value is derived from another value. If an effect must compare its output before writing, read that output with peek()."
                 )
             ),
             tutorialSection(
@@ -176,9 +185,14 @@ export class DocsReactivity extends Component {
                 '    left.value++;\n' +
                 '    right.value++;\n' +
                 '  });\n' +
-                '}',
+                '}\n\n' +
+                'div(\n' +
+                '  p("left: ", left, " · right: ", right),\n' +
+                '  p("effect runs: ", runs),\n' +
+                '  button("Update both", { onclick: updateBoth })\n' +
+                ');',
                 "The effect reads left and right, but uses runs.peek() when incrementing its counter so it does not subscribe to its own output. Click Update both to change both States in a single batch.",
-                div(CARD,
+                previewPanel(div(CARD,
                     span(css`text-xs font-semibold uppercase tracking-wider text-emerald-400`, "batch()"),
                     p(css`text-sm text-zinc-300`, "left: ", bulkA, " · right: ", bulkB),
                     p(css`text-sm text-zinc-400`, "effect runs: ", renders),
@@ -191,7 +205,7 @@ export class DocsReactivity extends Component {
                             });
                         },
                     }, css`rounded-lg bg-emerald-400 px-4 py-2 text-sm font-semibold text-zinc-950`, "Update both")
-                )
+                ))
             )
         );
     }

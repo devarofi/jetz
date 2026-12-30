@@ -11,7 +11,8 @@ export class DocsQuickStart extends Component {
             div(css`mb-6 rounded-xl border border-zinc-800 bg-[#0d0d10] p-4`,
                 p(css`mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500`, "Install"),
                 p(css`font-mono text-sm text-zinc-200`, "npm install @daevsoft/jetz"),
-                p(css`mt-2 font-mono text-sm text-zinc-500`, "# or pnpm add @daevsoft/jetz")
+                p(css`mt-2 font-mono text-sm text-zinc-500`, "# or pnpm add @daevsoft/jetz"),
+                p(css`mt-3 text-sm text-zinc-400`, "The imports below need a bundler such as Vite or Rspack, and your HTML page needs an element with id app.")
             ),
             lessonExample(
                 'import { Jetz, stateOf } from "@daevsoft/jetz";\n' +
@@ -29,8 +30,8 @@ export class DocsQuickStart extends Component {
                 ');',
                 div(css`w-full max-w-sm rounded-xl border border-zinc-700 bg-[#09090b] p-5`,
                     span(css`text-xs font-semibold uppercase tracking-wider text-emerald-400`, "Reactive counter"),
-                    h2(css`mt-3 text-xl font-semibold text-white`, "Clicks: ", count),
-                    p(css`mt-1 text-sm text-zinc-400`, "The displayed number changes when its State value changes."),
+                    h2(css`mt-3 text-xl font-semibold text-white`, "A counter"),
+                    p(css`mt-1 text-sm text-zinc-300`, "Clicks: ", count),
                     button({
                         type: "button",
                         onclick: () => { count.value++; },

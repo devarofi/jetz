@@ -30,17 +30,21 @@ export class DocsLifecycle extends Component {
                 '  inputText({ bind: name, placeholder: "Your name" }),\n' +
                 '  p("Hello, ", name),\n' +
                 '  div(\n' +
-                '    listen(parent => parent.addClass(`has-${name.value.length}-chars`)),\n' +
-                '    p("listen() tags this box with the current name length.")\n' +
+                '    listen(parent => {\n' +
+                '      parent.o.style.border = "2px solid " + (name.value.length > 3 ? "teal" : "crimson");\n' +
+                '    }),\n' +
+                '    p("The border turns teal once the name has four letters.")\n' +
                 '  )\n' +
                 ');',
                 div(CARD,
                     span(EYEBROW, "Two-way binding"),
                     inputText({ bind: name, placeholder: "Your name", "aria-label": "Your name" }, css`w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white`),
                     p(css`text-sm text-zinc-200`, "Hello, ", name),
-                    div(listen(parent => parent.addClass(`has-${name.value.length}-chars`)), p(css`text-xs text-zinc-500`, "listen() runs code for this element and adds a class based on the current name length."))
+                    div(css`mt-2 rounded-lg p-3`,
+                        listen(parent => { parent.o.style.border = "2px solid " + (name.value.length > 3 ? "teal" : "crimson"); }),
+                        p(css`text-xs text-zinc-500`, "The border turns teal once the name has four letters."))
                 ),
-                "bind connects the input to the name State in both directions, so typing updates the greeting and State. listen() runs for its parent element and adds a class based on the current name length."
+                "bind connects the input to the name State in both directions, so typing updates the greeting and State. listen() runs code with its parent element whenever a State it reads changes; here it colors the border."
             ),
             div(css`mt-8`,
                 h2(css`text-xl font-semibold text-white`, "Pass values to a function component"),
@@ -89,9 +93,11 @@ export class DocsLifecycle extends Component {
                 '      time.value = new Date().toLocaleTimeString();\n' +
                 '    }, 1000);\n' +
                 '  });\n' +
+                '  let updated = false;\n' +
                 '  onUpdate(() => {\n' +
-                '    const tick = `Tick: ${time.value}.`;\n' +
-                '    if (!log.value.endsWith(tick)) appendLog(log, tick);\n' +
+                '    if (updated) return;\n' +
+                '    updated = true;\n' +
+                '    appendLog(log, "Clock updated for the first time.");\n' +
                 '  });\n' +
                 '  onDestroy(() => {\n' +
                 '    clearInterval(timer);\n' +
@@ -109,7 +115,7 @@ export class DocsLifecycle extends Component {
                 '    () => p("Clock removed.")\n' +
                 '  ),\n' +
                 '  button({ onclick: () => { showClock.value = !showClock.value; } }, "Toggle clock"),\n' +
-                '  p(log)\n' +
+                '  p({ style: "white-space: pre-line" }, log)\n' +
                 ');',
                 div(CARD,
                     span(EYEBROW, "Lifecycle demo"),
@@ -119,7 +125,7 @@ export class DocsLifecycle extends Component {
                         () => p(css`text-xs text-zinc-500`, "Clock removed. Its interval was cleared.")
                     )),
                     button({ type: "button", onclick: () => { this.showClock.value = !this.showClock.value; } }, BTN, clockAction),
-                    p(css`mt-4 text-xs leading-6 text-zinc-500`, this.log)
+                    p(css`mt-4 whitespace-pre-line text-xs leading-6 text-zinc-500`, this.log)
                 ),
                 "Clock registers a callback for each lifecycle stage: setup, appearance, updates, and removal. onMount starts the timer only after the clock appears; onDestroy clears it when the conditional removes the clock. Toggle the preview to see these hooks run."
             )),
@@ -158,9 +164,11 @@ function Clock(log) {
             time.value = new Date().toLocaleTimeString();
         }, 1000);
     });
+    let updated = false;
     onUpdate(() => {
-        const tick = `Tick: ${time.value}.`;
-        if (!log.value.endsWith(tick)) appendLog(log, tick);
+        if (updated) return;
+        updated = true;
+        appendLog(log, "Clock updated for the first time.");
     });
     onDestroy(() => {
         clearInterval(timer);

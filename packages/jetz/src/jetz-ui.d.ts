@@ -30,7 +30,7 @@ export declare const base: ElementFactory;
 export declare const body: ElementFactory;
 export declare function css(value: any): { class: any };
 export declare function css(strings: TemplateStringsArray, ...values: any[]): { class: any };
-export declare const data: AttrFactory;
+export declare const data: ElementFactory;
 export declare const data_: (objData: Record<string, any>) => Record<string, any>;
 export declare const height: AttrFactory;
 export declare const href: AttrFactory;

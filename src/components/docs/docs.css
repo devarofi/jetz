@@ -309,11 +309,11 @@
     line-height: 1.15;
 }
 
-#jetz-docs main > article > div:first-child > div {
+#jetz-docs main > article > div:first-child > div:first-child {
     margin-bottom: 8px;
 }
 
-#jetz-docs main > article > div:first-child > div > p {
+#jetz-docs main > article > div:first-child > div:first-child > p {
     max-width: 720px;
     margin-top: 16px;
     color: var(--docs-muted) !important;
@@ -515,6 +515,15 @@
     font-size: 13px;
     font-weight: 600;
     padding: 9px 14px;
+}
+
+#jetz-docs .jetz-docs-preview button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+#jetz-docs .text-indigo-600 {
+    color: var(--docs-accent) !important;
 }
 
 #jetz-docs .jetz-docs-preview button:hover {

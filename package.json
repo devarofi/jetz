@@ -71,6 +71,9 @@
   "author": "",
   "license": "ISC",
   "type": "module",
+  "engines": {
+    "node": ">=22.15"
+  },
   "bugs": {
     "url": "https://github.com/devarofi/jetz/issues"
   },

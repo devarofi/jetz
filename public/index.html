@@ -9,6 +9,15 @@
     <meta name="description" content="Jetz UI Demo">
     <!-- inline empty icon: prevents the implicit /favicon.ico request (404 on static hosts) -->
     <link rel="icon" href="data:,">
+    <script>
+        // a prerendered page is painted before the bundle runs: apply the saved theme first
+        (function () {
+            var theme = 'light';
+            try { theme = localStorage.getItem('jetz-theme') || theme; } catch (e) {}
+            document.documentElement.classList.toggle('jetz-theme-dark', theme === 'dark');
+            document.documentElement.setAttribute('data-theme', theme);
+        })();
+    </script>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">

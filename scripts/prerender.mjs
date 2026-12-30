@@ -50,5 +50,11 @@ for (const url of urls) {
 		console.error(`prerender: ${url} failed`, error);
 	}
 }
+// search engines find the pages through these; both sit next to index.html
+const origin = 'https://jetz.vercel.app';
+const entries = ['/', ...urls].map(url => `  <url><loc>${origin}${url === '/' ? '' : url}</loc></url>`);
+await writeFile(path.join(dist, 'sitemap.xml'),
+	`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join('\n')}\n</urlset>\n`);
+await writeFile(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`);
 console.log(`prerender: ${urls.length - failed} of ${urls.length} pages written`);
 process.exit(failed ? 1 : 0);

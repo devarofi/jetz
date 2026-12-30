@@ -348,7 +348,7 @@ if (await page.evaluate(() => document.documentElement.classList.contains('jetz-
 	await new Promise(resolve => setTimeout(resolve, 200));
 }
 assert('/docs api-reference renders its heading', await page.$eval('#jetz-docs main h1', el => el.textContent), 'API reference');
-assert('/docs api-reference renders five section cards', await page.$$eval('#jetz-docs .jetz-docs-ref-list', lists => lists.length), 5);
+assert('/docs api-reference renders six section cards', await page.$$eval('#jetz-docs .jetz-docs-ref-list', lists => lists.length), 6);
 assert('/docs api-reference closes every example by default', await page.$$eval('#jetz-docs .jetz-docs-ref-item', items => items.filter(item => item.open).length), 0);
 assert('/docs api-reference paints cards with the light surface', await page.evaluate(() => {
 	const card = document.querySelector('#jetz-docs .jetz-docs-ref-item')?.closest('div.rounded-xl');

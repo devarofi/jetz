@@ -43,7 +43,8 @@ export function DocsGlobalState() {
             '  if (action === CART.REMOVE) {\n' +
             '    const item = cart.find(i => i.id === payload.id)[0];\n' +
             '    if (item) cart.remove(item);\n' +
-            '  }\n' +
+            '  }\n\n' +
+            '  if (action === CART.CHECKOUT) cart.clear();\n' +
             '});',
             "The module body runs once on first import, so cart and cartStore are singletons. The handler ignores actions it does not handle — each slice guards with if (action === ...) before touching its own state."
         ),
@@ -77,7 +78,8 @@ export function DocsGlobalState() {
             '// cart-panel.js — reads the same shared state\n' +
             'import { CART } from "./store/actions.js";\n' +
             'import { cart, cartStore, receipt } from "./store/cartStore.js";\n' +
-            'import { button, div, li, loop, p, ul } from "@daevsoft/jetz/ui";\n\n' +
+            'import { loop } from "@daevsoft/jetz";\n' +
+            'import { button, div, li, p, ul } from "@daevsoft/jetz/ui";\n\n' +
             'div(\n' +
             '  p(receipt),\n' +
             '  ul(loop(cart, item => item.id, item => li(\n' +
@@ -94,7 +96,7 @@ export function DocsGlobalState() {
         ),
         div(css`mt-8`,
             h2(css`text-xl font-semibold text-white`, "5. Try the finished store"),
-            p(css`mt-2 max-w-3xl text-sm leading-7 text-zinc-400`, "The live example below wires the steps together: product buttons dispatch add, each row dispatches remove, and checkout clears the cart. The receipt slice always sees the settled list — click around and watch it stay in sync."),
+            p(css`mt-2 max-w-3xl text-sm leading-7 text-zinc-400`, "The live example below wires the steps together: product buttons dispatch add, each row dispatches remove, and checkout clears the cart. This demo creates its own store inside the page, so it starts empty each time you come back. The receipt slice always sees the settled list — click around and watch it stay in sync."),
             div(css`mt-4`, lessonExample(
                 '// store/cartStore.js — the complete store\n' +
                 'import { Dispatcher, listOf, stateOf } from "@daevsoft/jetz";\n' +

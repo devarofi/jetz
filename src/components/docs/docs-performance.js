@@ -10,19 +10,19 @@ export class DocsPerformance extends Component {
     render() {
         const rows = listOf(...Array.from({ length: 200 }, (_, i) => ({ id: i + 1, label: `Row ${i + 1}` })));
         const loading = stateOf(false);
-        const status = stateOf("200 rows rendered with one bridge per text node.");
+        const status = stateOf("200 rows rendered.");
         const repaintCount = stateOf(0);
         const directory = listOf(
-            { id: 1, name: "Ada", status: "active" },
-            { id: 2, name: "Grace", status: "idle" }
+            { id: 1, name: "Ada", status: stateOf("active") },
+            { id: 2, name: "Grace", status: stateOf("idle") }
         );
         const activeCount = stateOf(1);
         const size = stateOf(2);
         const toggleAda = () => {
-            // Changing a field inside a row does not update this count automatically.
-            const next = directory[0].status === "active" ? "idle" : "active";
-            directory[0].status = next;
-            activeCount.value = directory.filter(u => u.status === "active").length;
+            // status is its own State, so the row follows it; the count is set here
+            const ada = directory[0];
+            ada.status.value = ada.status.value === "active" ? "idle" : "active";
+            activeCount.value = directory.filter(u => u.status.value === "active").length;
         };
         const lazyBuilds = stateOf(0);
         const lazyReads = stateOf(0);
@@ -31,7 +31,7 @@ export class DocsPerformance extends Component {
             return { theme: "dark" };
         });
         const loadingLabel = computed(() => loading.value ? "yes" : "no");
-        const lazyTheme = computed(() => lazyConfig.value.theme);
+        const theme = stateOf("not read yet");
 
         const filterHeavy = () => {
             loading.value = true;
@@ -53,7 +53,7 @@ export class DocsPerformance extends Component {
                 'import { button, li, p, ul } from "@daevsoft/jetz/ui";\n\n' +
                 'const rows = listOf(...Array.from({ length: 200 }, (_, i) => ({ id: i + 1, label: `Row ${i + 1}` })));\n' +
                 'const loading = stateOf(false);\n' +
-                'const status = stateOf("200 rows rendered with one bridge per text node.");\n' +
+                'const status = stateOf("200 rows rendered.");\n' +
                 'const repaintCount = stateOf(0);\n' +
                 'const loadingLabel = computed(() => loading.value ? "yes" : "no");\n\n' +
                 'const filterHeavy = () => {\n' +
@@ -68,13 +68,13 @@ export class DocsPerformance extends Component {
                 '  }, { loadingState: loading });\n' +
                 '};\n\n' +
                 'p(status);\n' +
-                'p("Shallow repaint count: ", repaintCount, " · loading: ", loadingLabel);\n' +
+                'p("Filter runs: ", repaintCount, " · loading: ", loadingLabel);\n' +
                 'ul(loop(rows, row => row.id, row => li(row.label)));\n' +
                 'button("Run deferred filter", filterHeavy);',
                 div(CARD,
                     span(EYEBROW, "Deferred batch"),
                     p(css`mt-3 text-sm text-zinc-300`, status),
-                    p(css`mt-1 text-xs text-zinc-500`, "Shallow repaint count: ", repaintCount, " · loading: ", loadingLabel),
+                    p(css`mt-1 text-xs text-zinc-500`, "Filter runs: ", repaintCount, " · loading: ", loadingLabel),
                     div(css`mt-3 max-h-44 overflow-y-auto rounded-lg border border-zinc-800 bg-zinc-950 p-3`,
                         ul(css`space-y-1 text-xs text-zinc-300`, loop(rows, row => row.id, row => li(row.label)))
                     ),
@@ -95,7 +95,7 @@ export class DocsPerformance extends Component {
             div(css`mt-4 grid gap-4 md:grid-cols-2`,
                 div(css`rounded-xl border border-zinc-800 bg-zinc-900/60 p-5`,
                     h2(css`text-lg font-semibold text-white`, "Shallow rows"),
-                    p(css`mt-2 text-sm leading-7 text-zinc-400`, "Shallow-state helpers avoid wrapping every field of a large object in its own State. This can reduce work for table-like data, but you must tell Jetz when a row changes. Use regular stateOf() unless you have measured a need for this.")
+                    p(css`mt-2 text-sm leading-7 text-zinc-400`, "Shallow-state helpers (shallowStateOf() and rowOf(), with touchRow() to report a change) avoid wrapping every field of a large object in its own State. This can reduce work for table-like data, but you must tell Jetz when a row changes. Use regular stateOf() unless you have measured a need for this.")
                 ),
                 div(css`rounded-xl border border-zinc-800 bg-zinc-900/60 p-5`,
                     h2(css`text-lg font-semibold text-white`, "Lazy values"),
@@ -106,35 +106,35 @@ export class DocsPerformance extends Component {
                 'import { listOf, loop, stateOf } from "@daevsoft/jetz";\n' +
                 'import { button, li, p, ul } from "@daevsoft/jetz/ui";\n\n' +
                 'const directory = listOf(\n' +
-                '  { id: 1, name: "Ada", status: "active" },\n' +
-                '  { id: 2, name: "Grace", status: "idle" }\n' +
+                '  { id: 1, name: "Ada", status: stateOf("active") },\n' +
+                '  { id: 2, name: "Grace", status: stateOf("idle") }\n' +
                 ');\n' +
                 'const activeCount = stateOf(1);\n' +
                 'const size = stateOf(2);\n\n' +
                 'const toggleAda = () => {\n' +
-                '  // Changing a field inside a row does not update this count automatically.\n' +
-                '  const next = directory[0].status === "active" ? "idle" : "active";\n' +
-                '  directory[0].status = next;\n' +
-                '  activeCount.value = directory.filter(u => u.status === "active").length;\n' +
+                '  // status is its own State, so the row follows it; the count is set here\n' +
+                '  const ada = directory[0];\n' +
+                '  ada.status.value = ada.status.value === "active" ? "idle" : "active";\n' +
+                '  activeCount.value = directory.filter(u => u.status.value === "active").length;\n' +
                 '};\n\n' +
                 'p("Active: ", activeCount, " of ", size);\n' +
-                'ul(loop(directory, u => u.id, u => li(`${u.name} (${u.status})`)));\n' +
+                'ul(loop(directory, u => u.id, u => li(u.name, " (", u.status, ")")));\n' +
                 'button("Flip Ada status", toggleAda);',
                 div(CARD,
                     span(EYEBROW, "Keyed rows"),
                     p(css`mt-3 text-sm text-zinc-300`, "Active: ", activeCount, " of ", size),
                     div(css`mt-3`,
-                        ul(css`space-y-1 text-xs text-zinc-300`, loop(directory, u => u.id, u => li(`${u.name} (${u.status})`)))
+                        ul(css`space-y-1 text-xs text-zinc-300`, loop(directory, u => u.id, u => li(u.name, " (", u.status, ")")))
                     ),
                     button({
                         type: "button",
                         onclick: toggleAda,
                     }, BTN, "Flip Ada status")
                 ),
-                "The list holds two people, each with an id used as its key. Clicking the button changes Ada's status and recalculates activeCount. Because the status is a plain field, the example updates the separate count State explicitly."
+                "The list holds two people, each with an id used as its key. Each status is a State, so Ada's row updates by itself. activeCount is a separate State, so the click handler recalculates it."
             )),
             div(css`mt-4`, lessonExample(
-                'import { computed, lazy, stateOf } from "@daevsoft/jetz";\n' +
+                'import { lazy, stateOf } from "@daevsoft/jetz";\n' +
                 'import { button, p } from "@daevsoft/jetz/ui";\n\n' +
                 'const lazyBuilds = stateOf(0);\n' +
                 'const lazyReads = stateOf(0);\n' +
@@ -142,21 +142,21 @@ export class DocsPerformance extends Component {
                 '  lazyBuilds.value++;\n' +
                 '  return { theme: "dark" };\n' +
                 '});\n' +
-                'const lazyTheme = computed(() => lazyConfig.value.theme);\n\n' +
-                'p("Theme: ", lazyTheme, " · built ", lazyBuilds, " time(s) · reads ", lazyReads);\n' +
+                'const theme = stateOf("not read yet");\n\n' +
+                'p("Theme: ", theme, " · built ", lazyBuilds, " time(s) · reads ", lazyReads);\n' +
                 'button("Read lazy value", () => {\n' +
-                '  lazyConfig.value.theme; // initializer runs once\n' +
-                '  lazyReads.value++;      // pure reads are free\n' +
+                '  theme.value = lazyConfig.value.theme; // the first read runs the initializer\n' +
+                '  lazyReads.value++;\n' +
                 '});',
                 div(CARD,
                     span(EYEBROW, "lazy()"),
-                    p(css`mt-3 text-sm text-zinc-300`, "Theme: ", lazyTheme, " · built ", lazyBuilds, " time(s) · reads ", lazyReads),
+                    p(css`mt-3 text-sm text-zinc-300`, "Theme: ", theme, " · built ", lazyBuilds, " time(s) · reads ", lazyReads),
                     button({
                         type: "button",
-                        onclick: () => { lazyConfig.value.theme; lazyReads.value++; },
+                        onclick: () => { theme.value = lazyConfig.value.theme; lazyReads.value++; },
                     }, BTN, "Read lazy value")
                 ),
-                "lazy() waits until lazyConfig.value is first read before building the configuration. It then reuses the same result. computed() reads its theme, and the counters show how often the configuration was built and the value was read."
+                "lazy() waits until lazyConfig.value is first read before building the configuration. It then reuses the same result: click twice and it is still built once, while the read count goes up."
             )),
         );
     }

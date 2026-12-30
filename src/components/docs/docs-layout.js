@@ -1,5 +1,5 @@
 import { link } from "../../lib/jetz-router.js";
-import { html, ifElse, onMount } from "../../lib/jetz.js";
+import { html, ifElse } from "../../lib/jetz.js";
 import logoUrl from "../../../public/img/logo/small.png";
 import { storedTheme, THEME_DARK, THEME_LIGHT } from "../../theme.js";
 import hljs from "highlight.js/lib/common";
@@ -35,6 +35,7 @@ const DOC_PAGES = [
         group: "Application",
         items: [
             { path: "/docs/routing", label: "Routing & middleware" },
+            { path: "/docs/ssr", label: "Server rendering" },
             { path: "/docs/integrations", label: "Sessions & utilities" },
             { path: "/docs/global-state", label: "Global state (Dispatcher)" },
         ],
@@ -44,6 +45,7 @@ const DOC_PAGES = [
         items: [
             { path: "/docs/devtools", label: "DevTools & testing" },
             { path: "/docs/api-reference", label: "API reference" },
+            { path: "/docs/next-steps", label: "Next steps" },
         ],
     },
     {
@@ -101,13 +103,6 @@ export function codeBlock(source, language = "javascript", filename = "Example.j
         ),
         explanation == null ? null : p(css`border-t border-zinc-800 px-4 py-3 text-sm leading-6 text-zinc-400`, explanation)
     );
-    onMount(() => {
-        if (typeof document === "undefined") return;
-        const root = panel.getElement?.();
-        root?.querySelectorAll("pre code.hljs").forEach(block => {
-            try { hljs.highlightElement(block); } catch { /* already highlighted */ }
-        });
-    });
     return panel;
 }
 
@@ -115,23 +110,23 @@ export function codePanel(source) {
     return codeBlock(source, "javascript", "Example.js", "JAVASCRIPT");
 }
 
-export function previewPanel(content) {
+export function previewPanel(content, interactive = true) {
     return div(css`jetz-docs-preview min-w-0 overflow-hidden rounded-xl border border-zinc-800 bg-[#111114]`,
         div(css`flex items-center justify-between border-b border-zinc-800 px-4 py-3`,
             span(css`text-xs font-semibold uppercase tracking-wider text-zinc-500`, "Live result"),
-            span(css`flex items-center gap-2 text-[10px] font-medium text-emerald-400`,
+            interactive ? span(css`flex items-center gap-2 text-[10px] font-medium text-emerald-400`,
                 span(css`h-1.5 w-1.5 rounded-full bg-emerald-400`),
                 "INTERACTIVE"
-            )
+            ) : null
         ),
         div(css`flex min-h-56 items-center justify-center p-6`, content)
     );
 }
 
-export function lessonExample(source, result, explanation) {
+export function lessonExample(source, result, explanation, interactive = true) {
     return div(css`grid min-w-0 gap-4 xl:grid-cols-2`,
         codeBlock(source, "javascript", "Example.js", "JAVASCRIPT", explanation),
-        previewPanel(result)
+        previewPanel(result, interactive)
     );
 }
 
@@ -143,8 +138,27 @@ export function lesson(activePath, eyebrow, title, explanation, ...content) {
                 // Lesson headings and examples are separate from the shared
                 // navigation so each topic can live in its own module.
                 ...lessonContent(title, explanation, content)
-            )
+            ),
+            pager(activePath)
         )
+    );
+}
+
+function pager(activePath) {
+    const pages = DOC_PAGES.flatMap(section => section.items);
+    const index = pages.findIndex(page => page.path === activePath);
+    const step = (page, label, side) => {
+        if (page == null) return span();
+        const element = a({ href: page.path },
+            css`block rounded-xl border border-zinc-800 px-4 py-3 text-sm transition hover:border-emerald-400/60 ${side}`,
+            span(css`block text-xs text-zinc-500`, label),
+            span(css`font-semibold text-white`, page.label)
+        );
+        return link(page.path, element);
+    };
+    return nav({ "aria-label": "Previous and next page" }, css`jetz-docs-pager grid grid-cols-2 gap-3 pb-6`,
+        step(pages[index - 1], "Previous", ""),
+        step(pages[index + 1], "Next", "text-right")
     );
 }
 

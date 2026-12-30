@@ -24,10 +24,10 @@ export class DocsCollections extends Component {
             "Use listOf() for a list that can change. loop() creates one set of elements for each item and updates the page when the list changes. Give each item a key when it has a stable ID, so Jetz can recognize items after they move. Use ifElse() or the _if / _elseif / _else helpers to show content only when a condition is true.",
             lessonExample(
                 'import { listOf, loop } from "@daevsoft/jetz";\n' +
-                'import { button, li, ul } from "@daevsoft/jetz/ui";\n\n' +
+                'import { button, div, li, ul } from "@daevsoft/jetz/ui";\n\n' +
                 'const tasks = listOf("Read the quick start", "Build a tiny app");\n\n' +
-                'ul(\n' +
-                '  loop(tasks, task => li(task)),\n' +
+                'div(\n' +
+                '  ul(loop(tasks, task => li(task))),\n' +
                 '  button("Add a task", {\n' +
                 '    onclick: () => tasks.push(`New task ${tasks.size + 1}`)\n' +
                 '  })\n' +
@@ -41,14 +41,14 @@ export class DocsCollections extends Component {
             ),
             div(css`mt-6`, lessonExample(
                 'import { listOf, loop } from "@daevsoft/jetz";\n' +
-                'import { button, li, ul } from "@daevsoft/jetz/ui";\n\n' +
+                'import { button, div, li, ul } from "@daevsoft/jetz/ui";\n\n' +
                 'const users = listOf(\n' +
                 '  { id: 101, name: "Ada Lovelace" },\n' +
                 '  { id: 102, name: "Grace Hopper" }\n' +
                 ');\n' +
                 'let nextId = 103;\n\n' +
-                'ul(\n' +
-                '  loop(users, user => user.id, user => li(user.name)),\n' +
+                'div(\n' +
+                '  ul(loop(users, user => user.id, user => li(user.name))),\n' +
                 '  button("Add a person", {\n' +
                 '    onclick: () => users.push({ id: nextId, name: `New person ${nextId++}` })\n' +
                 '  })\n' +
@@ -96,7 +96,7 @@ export class DocsCollections extends Component {
                 'const numbers = range(1, 3); // [1, 2, 3]\n' +
                 'const cards = createList(3, i => `row-${i}`); // ["row-0", "row-1", "row-2"]\n' +
                 'const tags = sequenceOf("a", "b");\n' +
-                'tags.push("c"); // unique-value list\n\n' +
+                'tags.push("c"); // equal values would stay separate items\n\n' +
                 'div(\n' +
                 '  p("range: ", numbers.join(", ")),\n' +
                 '  p("createList: ", cards.join(", ")),\n' +
@@ -108,7 +108,7 @@ export class DocsCollections extends Component {
                     p(css`mt-1 text-sm text-zinc-300`, "createList: ", cards.join(", ")),
                     div(css`mt-3`, ul(css`space-y-1 text-sm text-zinc-200`, loop(tags, tag => li(tag))))
                 ),
-                "range(1, 3) creates the numbers 1 through 3. createList() calls its function three times to make labels. sequenceOf() creates a list that ignores duplicate values; here it contains a, b, and c."
+                "range(1, 3) creates the numbers 1 through 3. createList() calls its function three times to make labels. sequenceOf() is a list that wraps strings and numbers so that equal values remain separate items; here it contains a, b, and c."
             ))
         );
     }

@@ -22,7 +22,7 @@ export class DocsElements extends Component {
         const activeClass = computed(() => active.value ? "is-active" : "is-idle");
         const accent = stateOf("crimson");
         return lesson("/docs/elements", "Getting started", "Build elements and add behavior",
-            "Create page elements by calling helpers such as div(), button(), and p(). Pass text or other elements as children. Add an object to set HTML attributes, and use event handlers or State values to make the page interactive. Try each example below.",
+            "Create page elements by calling helpers such as div(), button(), and p(). Pass text or other elements as children. Add an object to set HTML attributes, and use event handlers or State values to make the page interactive. Try each example below. The samples are fragments: pass the view to Jetz.mount(view, \"#app\") to show it.",
             lessonExample(
                 'import { stateOf } from "@daevsoft/jetz";\n' +
                 'import { button, div, p } from "@daevsoft/jetz/ui";\n\n' +
@@ -179,7 +179,8 @@ export class DocsElements extends Component {
                         "One class attribute, two sources."
                     )
                 ),
-                "className sets the element's class attribute. css() adds another class, so both card and highlight appear together on the same element."
+                "className sets the element's class attribute. css() adds another class, so both card and highlight appear together on the same element.",
+                false
             )),
             div(css`mt-8 grid gap-4 md:grid-cols-2`,
                 div(css`rounded-xl border border-zinc-800 bg-zinc-900/60 p-5`,

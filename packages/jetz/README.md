@@ -92,6 +92,7 @@ npm install @daevsoft/jetz
   - [Prototype Extensions & Array Helpers](#prototype-extensions--array-helpers)
   - [Unsafe URL Blocking](#unsafe-url-blocking)
   - [Error Handling & Diagnostics](#error-handling--diagnostics)
+  - [Server-Side Rendering & Hydration](#server-side-rendering--hydration)
 - [Jetz DevTools](#jetz-devtools)
 - [Real-World Example: Calculator](#real-world-example-calculator)
 - [Architecture Overview](#architecture-overview)
@@ -2223,7 +2224,7 @@ import { p } from "jetz/ui";
 p("Cart (", cartCount, ")");
 ```
 
-> **See it live**: the [Global state with Dispatcher](https://devarofi.github.io/jetz/docs/global-state) docs page walks through the complete pattern step by step — action names, store slices, a `waitFor()`-ordered receipt, and an interactive demo.
+> **See it live**: the [Global state with Dispatcher](https://jetz.vercel.app/docs/global-state) docs page walks through the complete pattern step by step — action names, store slices, a `waitFor()`-ordered receipt, and an interactive demo.
 
 ---
 
@@ -2386,6 +2387,179 @@ const stopObserving = Jetz.observeDevtools(event => {
 
 stopObserving();
 ```
+
+---
+
+### Server-Side Rendering & Hydration
+
+Render the same components to HTML on the server, then let the browser take over that HTML. Visitors and search engines see the content before any JavaScript runs.
+
+> Server rendering is not part of the published 1.4.0 package yet. Use it from this repository until the next release.
+
+#### 1. Install
+
+The server needs a DOM, which comes from `jsdom` (an optional peer dependency). This tutorial bundles the client with `esbuild`.
+
+```bash
+npm install @daevsoft/jetz jsdom
+npm install --save-dev esbuild
+```
+
+Set `"type": "module"` in your `package.json`.
+
+#### 2. Write the app (`app.js`)
+
+The server and the browser import the same file.
+
+```javascript
+import { clientOnly, listOf, loop, stateOf } from '@daevsoft/jetz';
+import { button, div, h1, li, p, ul } from '@daevsoft/jetz/ui';
+
+export function App(data) {
+    // create state inside the function, so two requests never share it
+    const count = stateOf(0);
+    const items = listOf(...data.items);
+
+    return div(
+        h1(data.title),
+        ul(loop(items, item => li(item))),
+        button({ type: 'button', onclick: () => count.value++ }, 'Clicked ', count),
+        clientOnly(
+            () => p('Window width: ', String(window.innerWidth)),
+            () => p('Measuring…')
+        )
+    );
+}
+```
+
+#### 3. Render on the server (`server.js`)
+
+```javascript
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { renderToString, serialize } from '@daevsoft/jetz/server';
+import { App } from './app.js';
+
+createServer(async (req, res) => {
+    if (req.url === '/client.js') {
+        res.setHeader('content-type', 'text/javascript');
+        return res.end(await readFile('public/client.js'));
+    }
+
+    const data = { title: 'Fruit', items: ['Apple', 'Mango'] };
+    const { html, head } = renderToString(App, { data, hydratable: true });
+
+    res.setHeader('content-type', 'text/html; charset=utf-8');
+    res.end(`<!doctype html>
+<html>
+<head><meta charset="utf-8">${head}</head>
+<body>
+<div id="app">${html}</div>
+<script type="application/json" id="jetz-data">${serialize(data)}</script>
+<script type="module" src="/client.js"></script>
+</body>
+</html>`);
+}).listen(3000, () => console.log('http://localhost:3000'));
+```
+
+Load your data **before** calling `renderToString()`: rendering is synchronous. Always embed data with `serialize()`, which is safe inside a `<script>` element, unlike `JSON.stringify()`.
+
+#### 4. Hydrate in the browser (`client.js`)
+
+```javascript
+import { Jetz } from '@daevsoft/jetz';
+import { App } from './app.js';
+
+const data = JSON.parse(document.getElementById('jetz-data').textContent);
+
+Jetz.hydrate(() => App(data), '#app', {
+    onMismatch: info => console.warn('hydration mismatch', info)
+});
+```
+
+`hydrate()` keeps the server's elements and attaches events and state to them. On an empty container it behaves like `mount()`.
+
+#### 5. Run it
+
+```bash
+npx esbuild client.js --bundle --format=esm --outfile=public/client.js
+node server.js
+```
+
+#### Browser-only code
+
+| Need | Use |
+|---|---|
+| Content that only makes sense in the browser | `clientOnly(render, fallback)` |
+| Code that touches the DOM or starts timers | `onMount()`, which never runs on the server |
+| A check inside a component | `isServer` |
+
+`isServer` is `true` only while a render is running, so read it inside a component, not at the top of a module. `rememberOf()` and sessions use their default values on the server. `effect()` does run there.
+
+If a module touches `document` as it is imported, call `installDom()` first and load the app with `await import()`.
+
+#### With the router
+
+Pass a function that returns a new router, plus the requested URL.
+
+```javascript
+// routes.js, imported by both sides
+import { Jetz } from '@daevsoft/jetz';
+import { Router, route } from '@daevsoft/jetz/router';
+import { main, p } from '@daevsoft/jetz/ui';
+
+export const createRouter = () => new Router(
+    route('/', () => p('Home')),
+    route('/about', () => p('About'))
+);
+export const Shell = () => main(Jetz.$route.browser());
+```
+
+```javascript
+// server
+const { html, head, status, redirect } = renderToString(Shell, {
+    url: req.url,
+    router: createRouter,
+    hydratable: true
+});
+if (redirect) {
+    res.writeHead(status, { location: redirect });
+    return res.end();
+}
+res.statusCode = status; // 200, 403 or 404
+```
+
+```javascript
+// client
+Jetz.use(createRouter());
+Jetz.hydrate(Shell, '#app');
+```
+
+#### Static prerendering
+
+No server is needed for pages whose content is known at build time. `renderDocument()` places a render into your built `index.html`.
+
+```javascript
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { renderDocument, renderToString } from '@daevsoft/jetz/server';
+import { Shell, createRouter } from './routes.js';
+
+const template = await readFile('dist/index.html', 'utf8');
+for (const url of ['/', '/about']) {
+    const result = renderToString(Shell, { url, router: createRouter, hydratable: true });
+    await mkdir(`dist${url}`, { recursive: true });
+    await writeFile(`dist${url}/index.html`, renderDocument(template, result));
+}
+```
+
+The documentation site is built this way; see [`scripts/prerender.mjs`](https://github.com/devarofi/jetz/blob/main/scripts/prerender.mjs).
+
+#### Keeping hydration clean
+
+- Render the same structure on both sides. Where the structure differs, Jetz creates the rest anew and reports the first difference to `onMismatch`.
+- Text and `class` differences are not reported: the client value wins.
+- Write HTML the browser will not rewrite: put `tr` inside `tbody`, and never put a `div` inside a `p`.
+- Input a visitor typed before hydration is kept.
 
 ---
 
@@ -2585,6 +2759,9 @@ Jetz.mount(CalculatorApp(), document.body);
 
 ### Application & Utilities
 * [`Jetz.mount(App, container)`](#quick-start): Mount application to DOM.
+* [`Jetz.hydrate(App, container)`](#server-side-rendering--hydration): Take over server-rendered HTML.
+* [`renderToString`, `renderDocument`, `serialize`](#server-side-rendering--hydration): Server rendering, from `@daevsoft/jetz/server`.
+* [`isServer`, `clientOnly`](#browser-only-code): Separate browser-only code.
 * [`Jetz.unmount(container)`](#12-dom-utilities--helper-methods): Cleanly teardown mounted elements.
 * [`Jetz.style(cssString)`](#quick-start): Inject dynamic `<style>` rules.
 * [`Jetz.use(plugin)`](#router--link-navigation): Install plugin (e.g. Router, Session).

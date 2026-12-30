@@ -1,4 +1,5 @@
-import { css, div, h2, p, span } from "../../lib/jetz-ui.js";
+import { link } from "../../lib/jetz-router.js";
+import { a, css, div, h2, li, ol, p, span } from "../../lib/jetz-ui.js";
 import { codeBlock, lesson, lessonExample } from "./docs-layout.js";
 
 const CARD = css`w-full max-w-sm rounded-xl border border-zinc-700 bg-[#09090b] p-5`;
@@ -93,19 +94,17 @@ export function DocsRouting() {
             ');\n\n' +
             'const navigation = div(\n' +
             '  articleLink,\n' +
-            '  button({\n' +
-            '    onclick: asLink("/articles/getting-started")\n' +
-            '  }, "Open article"),\n' +
+            '  button(asLink("/articles/getting-started"), "Open article"),\n' +
             '  button({ onclick: asBackLink.onclick }, "Go back"),\n' +
             '  button({\n' +
             '    onclick: () => redirect("https://example.com")\n' +
             '  }, "Visit example.com")\n' +
             ');',
-            "routeLink() returns the link element with client-side navigation attached. asLink() and asBackLink are Jetz event modifiers that belong in an element's attributes object. redirect() changes the browser location and loads the destination as a regular page."
+            "routeLink() returns the link element with client-side navigation attached. asLink() is passed to an element as an argument, not as an attribute value. asBackLink.onclick is an ordinary click handler. redirect() changes the browser location and loads the destination as a regular page."
         ),
         tutorialSection(
             "Step 3: Protect pages with middleware",
-            "A middleware runs before a protected route opens. Return true to allow navigation, or call deny() to block it with a reason. A group can apply the same middleware to all of its child routes.",
+            "A middleware runs before a protected route opens. Return true to allow navigation, redirect() to send the visitor elsewhere, or deny() to block it with a reason. A group can apply the same middleware to all of its child routes.",
             'import { Jetz } from "@daevsoft/jetz";\n' +
             'import { Router, group, route } from "@daevsoft/jetz/router";\n' +
             'import { Middleware } from "@daevsoft/jetz/middleware";\n\n' +
@@ -116,7 +115,7 @@ export function DocsRouting() {
             'class RequireSignIn extends Middleware {\n' +
             '  next(_params, _continue) {\n' +
             '    if (!localStorage.getItem("token")) {\n' +
-            '      return this.deny("Please sign in first");\n' +
+            '      return this.redirect("/"); // or this.deny("reason") to stay put\n' +
             '    }\n' +
             '    return true;\n' +
             '  }\n' +
@@ -184,17 +183,18 @@ export function DocsRouting() {
             'Jetz.use(router);',
             "The home and article routes each supply a title and description. Article metadata comes from the same article record as its page; encodeURIComponent() keeps the slug safe in the URL. The canonical link uses the preferred HTTPS address. Jetz replaces route-managed metadata when the user navigates to another page."
         ),
-        tutorialSection(
-            "SEO checklist: test and publish",
-            "Client-side metadata improves the live page during navigation, but it is applied only after JavaScript runs. Some search crawlers and social preview bots read the initial HTML response without waiting for the app. For reliable previews and indexing, serve or prerender the correct HTML head for each public route.",
-            '1. Give every public route a unique, accurate title and description.\n' +
-            '2. Add a canonical URL for the preferred version of each page.\n' +
-            '3. Add Open Graph metadata for links shared on social platforms.\n' +
-            '4. Open each route and inspect document.title and document.head.\n' +
-            '5. Test the initial HTML response, not only the page after JavaScript runs.\n' +
-            '6. If crawlers need the metadata immediately, prerender each route or use a server that renders route-specific HTML.\n' +
-            '7. Configure your host to serve the app entry for client-side routes; generate a sitemap separately if your site needs one.',
-            "Treat this as a publishing checklist, not a built-in Jetz SEO generator. Jetz updates head elements during client-side routing, but it does not provide server-side rendering, prerendering, sitemap generation, or hosting rewrite rules automatically."
+        div(css`mt-8`,
+            h2(css`text-xl font-semibold text-white`, "SEO checklist: test and publish"),
+            p(css`mt-2 max-w-3xl text-sm leading-7 text-zinc-400`, "Client-side metadata is applied only after JavaScript runs, and some crawlers and social preview bots read only the first HTML response. Render public pages on the server or at build time so that response is already complete."),
+            ol(css`mt-3 max-w-3xl list-decimal space-y-2 pl-5 text-sm leading-7 text-zinc-400`,
+                li("Give every public route a unique, accurate title and description."),
+                li("Add a canonical URL for the preferred version of each page, and Open Graph metadata for shared links."),
+                li("Prerender each public route with renderDocument(), or render it per request with renderToString()."),
+                li("Set a not-found page with router.notFound() so unknown addresses do not look like real pages."),
+                li("Check the first HTML response, not only the page after JavaScript runs."),
+                li("Publish a sitemap and configure your host to serve the app for client-side routes.")
+            ),
+            link("/docs/ssr", a({ href: "/docs/ssr" }, css`mt-4 inline-block text-sm font-semibold text-emerald-300 underline`, "Read the server rendering guide"))
         )
     );
 }

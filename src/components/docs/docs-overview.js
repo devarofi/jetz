@@ -1,4 +1,5 @@
-import { a, css, div, h1, p, span } from "../../lib/jetz-ui.js";
+import { stateOf } from "../../lib/jetz.js";
+import { a, button, css, div, h1, p, span } from "../../lib/jetz-ui.js";
 import { link } from "../../lib/jetz-router.js";
 import { lesson, lessonExample } from "./docs-layout.js";
 
@@ -11,6 +12,8 @@ function topicLink(path, label, summary) {
 }
 
 export function DocsOverview() {
+    const count = stateOf(0);
+
     return lesson("/docs", "Jetz documentation", "Build interactive pages with JavaScript.",
         "Jetz helps you build web pages from JavaScript functions. You create elements with helpers such as div() and p(), store changing values with stateOf(), and let Jetz update the page when those values change. You do not need JSX or a separate template language.",
         div(css`mb-8 flex flex-wrap gap-3`,
@@ -36,7 +39,8 @@ export function DocsOverview() {
             div(css`w-full max-w-sm rounded-xl border border-zinc-700 bg-[#09090b] p-5`,
                 span(css`text-xs font-semibold uppercase tracking-wider text-emerald-400`, "Compose · React · Ship"),
                 h1(css`mt-3 text-2xl font-semibold text-white`, "Jetz"),
-                p(css`mt-2 text-sm leading-6 text-zinc-400`, "Click the button to change a value and see the page update.")
+                p(css`mt-2 text-sm text-zinc-300`, "Clicks: ", count),
+                button({ type: "button", onclick: () => count.value++ }, "Increment")
             ),
             "stateOf(0) creates a value that can change. App builds a heading, the current count, and a button. Clicking the button increases count.value, and Jetz updates the displayed number. Jetz.mount() places the app inside the element with id app."
         ),
