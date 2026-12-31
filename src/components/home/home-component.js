@@ -1316,7 +1316,7 @@ function nextPage() {
                             link('/docs/ssr', a({ class: 'jetz-btn-primary', href: '/docs/ssr' }, 'Read the guide', span('→'))),
                             a({ class: 'jetz-btn-secondary', href: '/downloads/jetz-ssr-simple.zip', download: '' }, 'Download starter')
                         ),
-                        p(css`jetz-ssr-note`, 'defineApp() arrives in the first Jetz release after 1.5.1.')
+                        p(css`jetz-ssr-note`, 'defineApp() needs Jetz 1.6.0 or newer.')
                     ),
                     div(css`jetz-split-col jetz-reveal`,
                         div(css`jetz-window jetz-snippet-window`,

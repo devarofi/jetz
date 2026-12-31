@@ -5,7 +5,7 @@
 
   <p>
     <a href="https://github.com/devarofi/jetz/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-ISC-blue.svg" alt="License: ISC" /></a>
-    <a href="https://github.com/devarofi/jetz"><img src="https://img.shields.io/badge/version-1.5.1-emerald.svg" alt="Version 1.5.1" /></a>
+    <a href="https://github.com/devarofi/jetz"><img src="https://img.shields.io/badge/version-1.6.0-emerald.svg" alt="Version 1.6.0" /></a>
     <a href="https://rspack.dev"><img src="https://img.shields.io/badge/bundled_with-Rspack-orange.svg" alt="Rspack" /></a>
   </p>
 
@@ -1952,7 +1952,7 @@ route('product/:id', {
 });
 ```
 
-> `load` and `defineApp` need a Jetz release newer than 1.5.1.
+> `load` and `defineApp` need Jetz 1.6.0 or newer.
 
 #### Link Helpers
 
@@ -2521,7 +2521,7 @@ npm install @daevsoft/jetz jsdom
 npx jetz-ssr app.js --port 3000
 ```
 
-This needs a Jetz release newer than 1.5.1. No bundler is needed: the browser loads your modules directly. Set `"type": "module"` in `package.json`.
+This needs Jetz 1.6.0 or newer. No bundler is needed: the browser loads your modules directly. Set `"type": "module"` in `package.json`.
 
 Optional settings for the page, all on `defineApp`:
 

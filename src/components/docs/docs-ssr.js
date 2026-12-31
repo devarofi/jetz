@@ -28,7 +28,7 @@ const NOTES = [
 
 const SCAFFOLDS = [
     ["/downloads/jetz-ssr-simple.zip", "Simple SSR (.zip)",
-        "One app.js with ssr: true. Installs once a Jetz release newer than 1.5.1 is out."],
+        "One app.js with ssr: true. Uses Jetz 1.6.0 or newer."],
     ["/downloads/jetz-ssr-manual.zip", "Manual SSR (.zip)",
         "Your own server.js, client.js and esbuild build. Uses Jetz 1.5.0 or newer."]
 ];
@@ -76,7 +76,7 @@ export function DocsSsr() {
             "    routes: [route('/', () => h1('Home'))]\n" +
             "});",
             "javascript", "app.js",
-            "Only routes is required. Needs a Jetz release newer than 1.5.1."
+            "Only routes is required. Needs Jetz 1.6.0 or newer."
         ),
         tutorialSection(
             "2. Run it",

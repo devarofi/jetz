@@ -141,7 +141,7 @@ const SECTIONS = [
         title: "Server rendering",
         path: "/docs/ssr",
         items: [
-            ["defineApp({ routes, ssr })", "One file for server and browser; takes title, icon, meta and lang. Needs a release newer than 1.5.1.",
+            ["defineApp({ routes, ssr })", "One file for server and browser; takes title, icon, meta and lang. Needs Jetz 1.6.0 or newer.",
                 "import { defineApp } from \"@daevsoft/jetz/ssr\";\n\nexport default defineApp({ ssr: true, routes });"],
             ["serve(options) / createHandler(options)", "Run a defineApp() file on a Node server. The jetz-ssr command calls serve().",
                 "import { serve } from \"@daevsoft/jetz/ssr/server\";\n\nawait serve({ entry: \"app.js\", port: 3000 });"],

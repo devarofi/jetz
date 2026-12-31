@@ -2651,7 +2651,7 @@ class Jetz {
 		app.install(Jetz);
 	}
 	static get version() {
-		return '1.5.1';
+		return '1.6.0';
 	}
 	/** Clears the target container (string selector or element). */
 	static unmount(target) {

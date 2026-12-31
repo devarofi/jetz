@@ -409,7 +409,7 @@ assert('/ home puts server rendering right after the hero', await page.$eval('#s
 assertTrue('/ home shows the one-file setup', (await page.$eval('#ssr pre', el => el.textContent)).includes('ssr: true'));
 assert('/ home links to the SSR guide', await page.$eval('#ssr .jetz-btn-primary', el => el.getAttribute('href')), '/docs/ssr');
 assert('/ home offers the starter download', await page.$eval('#ssr .jetz-btn-secondary', el => el.getAttribute('href')), '/downloads/jetz-ssr-simple.zip');
-assertTrue('/ home says which release has defineApp', (await page.$eval('#ssr .jetz-ssr-note', el => el.textContent)).includes('after 1.5.1'));
+assertTrue('/ home says which release has defineApp', (await page.$eval('#ssr .jetz-ssr-note', el => el.textContent)).includes('1.6.0'));
 
 // --- every benchmark figure comes from the measured data file ----------------
 section('/: benchmark section');
