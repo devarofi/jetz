@@ -235,6 +235,7 @@ try {
                 const pooled = op.arms[arm] ??= { runs: [], passed: true };
                 pooled.runs.push(...result.runs);
                 pooled.passed &&= result.passed;
+                pooled.heapMb = result.heapMb;
             }
         }
     }

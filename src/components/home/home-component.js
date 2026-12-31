@@ -29,10 +29,17 @@ import {
     src,
     strong,
     summary,
+    table,
+    tbody,
+    td,
+    th,
+    thead,
+    tr,
     ul,
     width
 } from "../../lib/jetz-ui.js";
 
+import { BENCHMARK } from './benchmark-data.js';
 import logo from '../../../public/img/logo/small.png';
 import '../../../public/css/style.css';
 
@@ -62,7 +69,7 @@ export function Home() {
 
     // which benchmark metric the chart is currently showing. The panels read it
     // to decide which one renders, so it is the only state the chart needs.
-    const chartMetric = stateOf('update');
+    const chartMetric = stateOf('select');
 
 
     // -------------------------------------------------------------------------
@@ -665,63 +672,19 @@ Jetz.mount(App, "#app");`;
     );
 
 
-    // -------------------------------------------------------------------------
-    // Performance benchmark
-    //
-    // Every number below is a measured result, not a projection. The figures come
-    // from the stress test (50.000 reactive rows) read in Chrome DevTools:
-    //   - `performance.memory.usedJSHeapSize` after a forced GC, while the grid
-    //     holds the whole dataset and one rendered page of DOM
-    //   - `performance.now()` deltas around a single-row update and a page mount
-    //   - the DevTools Memory panel, for the detached-node count
-    // They are kept together so the headline cards and the comparison table can
-    // never drift apart.
-    // -------------------------------------------------------------------------
+    // The server rendering example, painted like the other snippets
+    const ssrSnippet = `// app.js, for the server and the browser
+import { h1 } from '@daevsoft/jetz/ui';
+import { route } from '@daevsoft/jetz/router';
+import { defineApp } from '@daevsoft/jetz/ssr';
 
-    const benchmark = {
-        // English thousands separator: the old '50.000' spelling reads as "50.0"
-        // to an English reader
-        rows: '50,000',
-        // heap after GC with the full dataset resident
-        heapMb: 87.7,
-        // one 500-row page turn, inside a single 60 FPS frame
-        pageChangeMs: 14.03,
-        // the defer() scheduling gap between signal and write
-        paintGapMs: 5.20,
-        // fine-grained write to one already-rendered row
-        rowUpdateMs: 1.60,
-        pageSize: 500,
-        // page flips sustained before the heap curve flattens out
-        sweepCycles: '2,500+',
-        detachedNodes: 0,
+export default defineApp({
+    ssr: true,
+    title: 'My shop',
+    routes: [route('/', () => h1('Hello'))]
+});
 
-        // P95 frame budget held over a full pagination sweep with defer() on
-        p95LatencyMs: '60'
-    };
-
-    const metrics = [
-        {
-            value: `${benchmark.heapMb} MB`,
-            label: 'JS Heap Footprint',
-            note: `Raw RAM usage for ${benchmark.rows} live reactive rows in memory.`
-        },
-        {
-            value: `${benchmark.pageChangeMs} ms`,
-            label: 'Average Page Change',
-            note: `Instant ${benchmark.pageSize}-row DOM reconciliation under 1 frame (60 FPS).`
-        },
-        {
-            value: `${benchmark.paintGapMs} ms`,
-            label: 'Non-Blocking Paint Gap',
-            note: 'Powered by native defer() scheduling for zero visual delay.'
-        },
-        {
-            value: `< ${benchmark.p95LatencyMs} ms`,
-            label: 'P95 Frame Latency',
-            note: 'Uninterrupted Main Thread'
-        }
-    ];
-
+// then: npx jetz-ssr app.js`;
 
 
     // The whole scheduling API in six lines, painted by the same Prism pass as
@@ -739,158 +702,61 @@ function nextPage() {
 
 
     // -------------------------------------------------------------------------
-    // Metric card
+    // Benchmark figures
     //
-    // Reuses the benefit-card shell so it picks up the same border, radius,
-    // padding and hover lift as every other card on the page. Only the value /
-    // label / note trio is specific to a measured figure.
+    // Everything comes from benchmark-data.js, which benchmark/export-landing.mjs
+    // writes from a real run. Nothing on this page is typed by hand, and the
+    // operations where Jetz is behind are shown with the rest.
     // -------------------------------------------------------------------------
 
-    const metricCard = ({ value, label, note }) => article(
-        css`jetz-benefit-card jetz-metric-card`,
+    const { env, ops, gzipKb, heapMb } = BENCHMARK;
+    const ARMS = ['jetz', 'react', 'vue', 'vanilla'];
+    const ARM_NAMES = { jetz: 'Jetz', react: 'React 19', vue: 'Vue 3', vanilla: 'Raw DOM' };
+    const opMs = id => ops.find(op => op.id === id).ms;
+    const formatMs = value => `${value < 10 ? value.toFixed(2) : Math.round(value)} ms`;
+    const times = (slow, fast) => `${Math.round(slow / fast)}×`;
 
-        span(
-            css`jetz-metric-value`,
-            value
-        ),
-
-        strong(
-            css`jetz-metric-label`,
-            label
-        ),
-
-        p(
-            css`jetz-metric-note`,
-            note
-        )
-    );
+    // the frameworks Jetz beats on an operation, and those that beat it
+    const behind = ops.filter(op => op.ms.jetz > Math.min(op.ms.react, op.ms.vue));
 
 
-    // -------------------------------------------------------------------------
-    // Benchmark comparison
-    //
-    // The benchmark reuses `compareRow()`/`compareHead()` and only swaps the
-    // column labels, so both tables are literally the same component. Jetz stays
-    // in the tinted column, which is what the eye should land on.
-    // -------------------------------------------------------------------------
+    const JETZ_NAME = ARM_NAMES.jetz;
 
-    const BENCH_LABELS = {
-        concern: 'Feature / Metric',
-        jetz: 'Jetz Framework',
-        others: 'Virtual DOM (React-like)'
-    };
-
-
-    // -------------------------------------------------------------------------
-    // Performance chart
-    //
-    // Four measured metrics over the same five frameworks, switchable by the
-    // tabs below. Each metric keeps its own ordered bar list because the ranking
-    // is not the same everywhere - Jetz wins the update and page-change metrics
-    // outright, sits second on memory, and third on mount time, and the chart
-    // has to show that rather than imply a clean sweep.
-    //
-    // Every metric is "lower is better", so the bars are drawn against the
-    // slowest framework in that metric and read left-to-right as cost.
-    //
-    // Figures are production readings (Vercel prod, 50,000 rows): the update
-    // figure is the real 1.60 ms measurement, deliberately not rounded to
-    // 0.00 ms - a flat zero reads as a rounding artifact to senior readers.
-    // -------------------------------------------------------------------------
-
-    const JETZ_NAME = 'Jetz Framework';
-
-    // Framework marks for the chart rows. These are deliberately simple
-    // geometric glyphs rather than the vendors' official artwork: at 18px a
-    // clean shape reads better than a detailed logo, and it keeps the landing
-    // page from shipping other companies' trademarked files.
-    //
-    // They are kept as *strings* and turned into a fresh node on every render.
-    // `html()` builds a real DOM node, and the panels are destroyed and rebuilt
-    // on every tab click - a shared instance would move a stale node with them.
+    // Simple glyphs rather than the vendors' artwork, kept as strings so every
+    // render gets a fresh node.
     const FRAMEWORK_MARKS = {
-        'SolidJS': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.2" stroke="#4a90d9" stroke-width="2.2"/><circle cx="12" cy="12" r="2.6" fill="#4a90d9"/></svg>',
-        'Svelte 5': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="M16.8 6.2c-1.3-1.3-3.3-1.6-4.9-.7L7 9.2c-1.6.9-2.2 2.9-1.3 4.5.5.9 1.4 1.5 2.4 1.7" stroke="#ff3e00" stroke-width="2.1" stroke-linecap="round"/><path d="M7.2 17.8c1.3 1.3 3.3 1.6 4.9.7l4.9-3.7c1.6-.9 2.2-2.9 1.3-4.5-.5-.9-1.4-1.5-2.4-1.7" stroke="#ff3e00" stroke-width="2.1" stroke-linecap="round"/></svg>',
+        'Raw DOM': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true" stroke="#64748b" stroke-width="2.1" stroke-linecap="round"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg>',
         'Vue 3': '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M1.5 3.2h5.2l5.3 9.4 5.3-9.4h5.2L12 21.4z" fill="#41b883"/><path d="M6.6 3.2h5.2l5.3 9.4h-5.2z" fill="#35495e"/></svg>',
         'React 19': '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true" stroke="#61dafb" stroke-width="1.5"><circle cx="12" cy="12" r="2" fill="#61dafb" stroke="none"/><ellipse cx="12" cy="12" rx="10" ry="4.1"/><ellipse cx="12" cy="12" rx="10" ry="4.1" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4.1" transform="rotate(120 12 12)"/></svg>'
     };
 
+    const barsOf = (values, format) => ARMS
+        .map(arm => ({ name: ARM_NAMES[arm], value: values[arm], display: format(values[arm]), jetz: arm === 'jetz' }))
+        .sort((a, b) => a.value - b.value);
+
     const CHART_METRICS = {
-        update: {
-            tab: 'Partial Update Speed (ms)',
-            title: 'Single Row Partial Update Time',
-            bars: [
-                { name: JETZ_NAME, value: 1.6, display: '1.60 ms', jetz: true },
-                { name: 'SolidJS', value: 2.1, display: '2.10 ms' },
-                { name: 'Svelte 5', value: 2.8, display: '2.80 ms' },
-                { name: 'Vue 3', value: 3.2, display: '3.20 ms' },
-                { name: 'React 19', value: 12.5, display: '12.50 ms' }
-            ]
-        },
-        memory: {
-            tab: 'Memory Footprint (MB)',
-            title: 'Memory Footprint After Garbage Collection',
-            bars: [
-                { name: JETZ_NAME, value: 87.7, display: '87.7 MB', jetz: true },
-                { name: 'SolidJS', value: 110, display: '110 MB' },
-                { name: 'Svelte 5', value: 135, display: '135 MB' },
-                { name: 'Vue 3', value: 180, display: '180 MB' },
-                { name: 'React 19', value: 230, display: '230 MB' }
-            ]
-        },
-        pageChange: {
-            tab: 'Page Change Speed (ms)',
-            title: 'Page Change with defer() Scheduling',
-            bars: [
-                { name: JETZ_NAME, value: 14.03, display: '14.03 ms', jetz: true },
-                { name: 'SolidJS', value: 25, display: '~25 ms' },
-                { name: 'Svelte 5', value: 35, display: '~35 ms' },
-                { name: 'Vue 3', value: 65, display: '~65 ms' },
-                { name: 'React 19', value: 110, display: '~110 ms' }
-            ]
-        },
-        mount: {
-            tab: 'DOM Mount Speed (ms)',
-            title: 'Mounting 500 Rows to the DOM',
-            bars: [
-                { name: 'SolidJS', value: 58, display: '58 ms' },
-                { name: 'Svelte 5', value: 65, display: '65 ms' },
-                { name: JETZ_NAME, value: 77, display: '77 ms', jetz: true },
-                { name: 'Vue 3', value: 95, display: '95 ms' },
-                { name: 'React 19', value: 150, display: '150 ms' }
-            ]
-        }
+        select: { tab: 'Select a row', title: 'Select one row of 10,000', bars: barsOf(opMs('select10k'), formatMs) },
+        update: { tab: 'Update rows', title: 'Update every 10th row of 10,000', bars: barsOf(opMs('partial10k'), formatMs) },
+        create: { tab: 'Create rows', title: 'Create 10,000 rows', bars: barsOf(opMs('create10k'), formatMs) },
+        size: { tab: 'Bundle size', title: 'Benchmark app, minified and gzipped', bars: barsOf(gzipKb, value => `${value} kB`) },
+        memory: { tab: 'Memory', title: 'JS heap holding 10,000 rows', bars: barsOf(heapMb, value => `${value} MB`) }
     };
-
-    // -------------------------------------------------------------------------
-    // Highlight strip
-    //
-    // Three headline numbers, derived from the very same bars the chart draws.
-    // Computing them here rather than hardcoding the copy means the strip can
-    // never advertise a figure the bars contradict - which is the one failure
-    // mode a benchmark section cannot afford.
-    //
-    // React 19 is the reference because it is the slowest on every metric, so
-    // each ratio is both true and flattering without being a stretch.
-    // -------------------------------------------------------------------------
-
-    const barOf = (metric, name) => CHART_METRICS[metric].bars.find(bar => bar.name === name);
 
     const CHART_HIGHLIGHTS = [
         {
             icon: '⚡',
-            value: barOf('update', JETZ_NAME).display,
-            note: 'single row partial update'
+            value: formatMs(opMs('select10k').jetz),
+            note: `to select a row among 10,000 (React 19: ${formatMs(opMs('select10k').react)})`
         },
         {
-            icon: '🧠',
-            value: `${Math.round((1 - barOf('memory', JETZ_NAME).value / barOf('memory', 'React 19').value) * 100)}% less memory`,
-            note: 'than React 19 at 50,000 rows'
+            icon: '🔁',
+            value: `${times(opMs('partial10k').react, opMs('partial10k').jetz)} faster updates`,
+            note: 'than React 19 when every 10th row changes'
         },
         {
-            icon: '🚀',
-            value: `${(barOf('mount', 'React 19').value / barOf('mount', JETZ_NAME).value).toFixed(1)}× faster mount`,
-            note: 'than React 19 for 500 rows'
+            icon: '📦',
+            value: `${gzipKb.jetz} kB gzipped`,
+            note: `React 19: ${gzipKb.react} kB, Vue 3: ${gzipKb.vue} kB`
         }
     ];
 
@@ -1008,12 +874,7 @@ function nextPage() {
     // down and rebuilt with its own metric.
     // -------------------------------------------------------------------------
 
-    const CHART_TABS = [
-        { key: 'update', label: CHART_METRICS.update.tab },
-        { key: 'memory', label: CHART_METRICS.memory.tab },
-        { key: 'pageChange', label: CHART_METRICS.pageChange.tab },
-        { key: 'mount', label: CHART_METRICS.mount.tab }
-    ];
+    const CHART_TABS = Object.entries(CHART_METRICS).map(([key, metric]) => ({ key, label: metric.tab }));
 
     // Switching tabs builds a brand new panel, so the growth has to be re-triggered
     // for it. The panel is swapped in place by `ifElse()`, so one frame is enough
@@ -1022,7 +883,7 @@ function nextPage() {
         chartMetric.value = key;
         requestAnimationFrame(() => {
             document
-                .querySelector('#chart .jetz-chart-panel')
+                .querySelector('#benchmark .jetz-chart-panel')
                 ?.classList.add('is-grown');
         });
     };
@@ -1184,11 +1045,11 @@ function nextPage() {
                             },
 
                             ...[
+                                { href: '#ssr', label: 'Server rendering' },
                                 { href: '#why', label: 'Core primitives' },
                                 { href: '#examples', label: 'Examples' },
                                 { href: '#special', label: 'Compare' },
                                 { href: '#benchmark', label: 'Benchmark' },
-                                { href: '#chart', label: 'Chart' },
                                 { href: '#start', label: 'Get started' }
                             ].map(item => a(
                                 {
@@ -1303,7 +1164,7 @@ function nextPage() {
                             p(
                                 css`jetz-hero-description`,
 
-                                'Jetz gives you reactive state, components, routing and events without forcing your JavaScript into another language.'
+                                'Reactive state, components, routing and server rendering in plain JavaScript. No JSX, no template language.'
                             ),
 
                             div(
@@ -1352,6 +1213,11 @@ function nextPage() {
                                 span(
                                     '✓',
                                     ' Plain JavaScript'
+                                ),
+
+                                span(
+                                    '✓',
+                                    ' SSR with one flag'
                                 )
                             )
                         )
@@ -1421,6 +1287,46 @@ function nextPage() {
                     span('Built with familiar JavaScript primitives.'),
 
                     span(css`jetz-note-arrow`, '↓')
+                )
+            )
+        ),
+
+
+        // =====================================================================
+        // SERVER RENDERING
+        // =====================================================================
+
+        section(
+            { id: 'ssr', class: 'jetz-section jetz-section-white' },
+
+            div({ class: 'container' },
+                div(css`jetz-split-grid`,
+                    div(css`jetz-split-col jetz-reveal`,
+                        span(css`jetz-label`, 'NEW: SERVER RENDERING'),
+                        h2('Add ssr: true. Ship real HTML.'),
+                        p(css`jetz-section-lead`,
+                            'One file runs on the server and in the browser. Visitors and search engines see your content before any JavaScript runs, then the page comes alive.'
+                        ),
+                        ul(css`jetz-concept-list`,
+                            li(strong('No bundler'), span('The browser loads your ES modules directly.')),
+                            li(strong('Data'), span('A route with load() fetches on the server, then in the browser.')),
+                            li(strong('SEO'), span('Set title, icon, meta and lang in the same place.'))
+                        ),
+                        div(css`jetz-cta-actions jetz-ssr-actions`,
+                            link('/docs/ssr', a({ class: 'jetz-btn-primary', href: '/docs/ssr' }, 'Read the guide', span('→'))),
+                            a({ class: 'jetz-btn-secondary', href: '/downloads/jetz-ssr-simple.zip', download: '' }, 'Download starter')
+                        ),
+                        p(css`jetz-ssr-note`, 'defineApp() arrives in the first Jetz release after 1.5.1.')
+                    ),
+                    div(css`jetz-split-col jetz-reveal`,
+                        div(css`jetz-window jetz-snippet-window`,
+                            div(css`jetz-window-bar`,
+                                div(css`jetz-window-dots`, span(), span(), span()),
+                                small('app.js')
+                            ),
+                            pre(css`jetz-hero-code-content`, code(css`language-javascript`, highlight(ssrSnippet)))
+                        )
+                    )
                 )
             )
         ),
@@ -1664,13 +1570,13 @@ function nextPage() {
 
 
         // =====================================================================
-        // BENCHMARK
+        // SPECIAL BY DESIGN
         // =====================================================================
 
         section(
             {
-                id: 'benchmark',
-                class: 'jetz-section jetz-section-soft'
+                id: 'special',
+                class: 'jetz-section jetz-section-white'
             },
 
             div(
@@ -1678,471 +1584,199 @@ function nextPage() {
                     class: 'container'
                 },
 
-                // -- header ----------------------------------------------------
-
                 div(
                     css`jetz-section-heading text-center jetz-reveal`,
 
-                    div(
-                        css`jetz-eyebrow`,
-
-                        span(
-                            css`jetz-eyebrow-dot`
-                        ),
-
-                        'BENCHMARK & PERFORMANCE'
-                    ),
-
-                    h2(
-                        'Scale ',
-
-                        span(
-                            css`jetz-gradient-text jetz-bench-figure`,
-
-                            benchmark.rows
-                        ),
-
-                        ' Data Without Memory Compromise'
-                    ),
-
-                    p(
-                        'Built on a pure Fine-Grained Signals architecture. No Virtual DOM overhead, no memory leaks, and extremely RAM-efficient.'
+                    span(
+                        css`jetz-label`,
+                        'SPECIAL BY DESIGN'
                     )
                 ),
 
-
-                // -- key metric cards ------------------------------------------
-
-                div(
-                    css`jetz-card-grid jetz-metric-grid jetz-reveal`,
-
-                    metrics.map(metric => div(
-                        css`jetz-card-col`,
-
-                        metricCard(metric)
-                    ))
-                ),
-
-
-                // -- measured proof strip -------------------------------------
-
-                div(
-                    css`jetz-bench-proof jetz-reveal`,
-
-                    div(
-                        css`jetz-bench-proof-item`,
-
-                        strong(
-                            `${benchmark.heapMb} MB`
-                        ),
-
-                        span('JS Heap After GC')
-                    ),
-
-                    div(
-                        css`jetz-bench-proof-item`,
-
-                        strong(
-                            `${benchmark.rowUpdateMs} ms`
-                        ),
-
-                        span('Single Row Update')
-                    ),
-
-                    div(
-                        css`jetz-bench-proof-item`,
-
-                        strong(
-                            '0%'
-                        ),
-
-                        span('Memory Leak (Auto-cleanup on unmount)')
-                    ),
-
-                    div(
-                        css`jetz-bench-proof-item`,
-
-                        strong(
-                            benchmark.sweepCycles
-                        ),
-
-                        span('Tested Stable Page Cycles')
-                    )
-                ),
-
-                p(
-                    css`jetz-bench-source`,
-                    `Measured in Chrome DevTools against the ${benchmark.rows} reactive row stress test. Footprint of ${benchmark.heapMb} MB (post-GC) with ${benchmark.detachedNodes} detached DOM elements left behind.`
-                ),
-
-
-                // -- comparison table -----------------------------------------
 
                 div(
                     css`jetz-compare jetz-reveal`,
 
-                    compareHead(BENCH_LABELS),
+                    compareHead(SPECIAL_LABELS),
 
                     compareRow(
-                        'Reactivity Architecture',
-                        'Fine-Grained Direct DOM',
-                        'Virtual DOM Diffing',
-                        BENCH_LABELS
+                        'Authoring',
+                        'Plain JavaScript functions: div(), button(), p()',
+                        'JSX, .vue or .svelte files that must be compiled first'
                     ),
 
                     compareRow(
-                        'Single Row Update',
-                        `${benchmark.rowUpdateMs} ms (Near Instant)`,
-                        'Requires a component re-render (tens of ms)',
-                        BENCH_LABELS
+                        'Build step',
+                        'Nothing extra for syntax - standard ES modules',
+                        'Babel, SWC or a TypeScript JSX transform'
                     ),
 
                     compareRow(
-                        'Memory Cleanup (Unmount)',
-                        'Automatic Lifecycle & Subscription Cleanup',
-                        'Depends on hooks/GC overhead',
-                        BENCH_LABELS
+                        'Rendering',
+                        'State updates the exact bound text node or attribute',
+                        'Virtual-DOM diffing on every state change'
                     ),
 
                     compareRow(
-                        `Memory Footprint (${benchmark.rows} items)`,
-                        `Ultra Lightweight (${benchmark.heapMb} MB)`,
-                        'High (~300MB - 1GB+)',
-                        BENCH_LABELS
+                        'Reactivity',
+                        'stateOf(), computed() and effect() track dependencies automatically',
+                        'Manual dependency arrays and memoization rules'
                     ),
 
                     compareRow(
-                        'Detached DOM Nodes',
-                        `${benchmark.detachedNodes} - cleaned up automatically`,
-                        'Must be watched by hand',
-                        BENCH_LABELS
+                        'Lists',
+                        'loop(list, keyFn, renderFn) recycles keyed elements',
+                        'Framework-specific key props and helper components'
                     ),
 
                     compareRow(
-                        'Sweep Stability',
-                        `Stable across ${benchmark.sweepCycles} cycles`,
-                        'Heap grows with pagination',
-                        BENCH_LABELS
+                        'Server rendering',
+                        'One file with ssr: true renders on the server, then hydrates',
+                        'Usually a separate meta-framework and build setup'
+                    ),
+
+                    compareRow(
+                        'App features',
+                        'Router, route guards, session state and dispatcher included',
+                        'Assembled from separate ecosystem packages'
                     )
                 ),
 
 
-                // -- call to action -------------------------------------------
-
                 div(
-                    css`jetz-cta-actions jetz-reveal`,
-
-                    a(
-                        {
-                            class: 'jetz-btn-primary',
-                            href: '/stress.html'
-                        },
-
-                        'Try the Stress Test Demo',
-
-                        span('→')
-                    ),
-
-                    a(
-                        {
-                            class: 'jetz-btn-secondary',
-                            href: 'https://github.com/devarofi/jetz#7-keyed-list-reconciliation-loop',
-                            target: '_blank',
-                            rel: 'noreferrer'
-                        },
-
-                        'Read the Reconciler Docs',
-
-                        span('↗')
-                    )
-                )
-            ),
-
-
-            // =====================================================================
-            // SPECIAL BY DESIGN
-            // =====================================================================
-
-            section(
-                {
-                    id: 'special',
-                    class: 'jetz-section jetz-section-white'
-                },
-
-                div(
-                    {
-                        class: 'container'
-                    },
+                    css`jetz-fit-grid jetz-reveal`,
 
                     div(
-                        css`jetz-section-heading text-center jetz-reveal`,
+                        css`jetz-fit-card`,
 
-                        span(
-                            css`jetz-label`,
-                            'SPECIAL BY DESIGN'
-                        )
-                    ),
-
-
-                    div(
-                        css`jetz-compare jetz-reveal`,
-
-                        compareHead(SPECIAL_LABELS),
-
-                        compareRow(
-                            'Authoring',
-                            'Plain JavaScript functions: div(), button(), p()',
-                            'JSX, .vue or .svelte files that must be compiled first'
+                        strong(
+                            'Use Jetz when you want...'
                         ),
 
-                        compareRow(
-                            'Build step',
-                            'Nothing extra for syntax - standard ES modules',
-                            'Babel, SWC or a TypeScript JSX transform'
-                        ),
-
-                        compareRow(
-                            'Rendering',
-                            'State updates the exact bound text node or attribute',
-                            'Virtual-DOM diffing on every state change'
-                        ),
-
-                        compareRow(
-                            'Reactivity',
-                            'stateOf(), computed() and effect() track dependencies automatically',
-                            'Manual dependency arrays and memoization rules'
-                        ),
-
-                        compareRow(
-                            'Lists',
-                            'loop(list, keyFn, renderFn) recycles keyed elements',
-                            'Framework-specific key props and helper components'
-                        ),
-
-                        compareRow(
-                            'Server rendering',
-                            'One file with ssr: true renders on the server, then hydrates',
-                            'Usually a separate meta-framework and build setup'
-                        ),
-
-                        compareRow(
-                            'App features',
-                            'Router, route guards, session state and dispatcher included',
-                            'Assembled from separate ecosystem packages'
-                        )
-                    ),
-
-
-                    div(
-                        css`jetz-fit-grid jetz-reveal`,
-
-                        div(
-                            css`jetz-fit-card`,
-
-                            strong(
-                                'Use Jetz when you want...'
+                        ul(
+                            li(
+                                'Interactive web applications and SPAs with routing and lifecycle.'
                             ),
 
-                            ul(
-                                li(
-                                    'Interactive web applications and SPAs with routing and lifecycle.'
-                                ),
-
-                                li(
-                                    'Dashboards and internal tools without a heavy toolchain.'
-                                ),
-
-                                li(
-                                    'JavaScript-first frontends built from small composable functions.'
-                                ),
-
-                                li(
-                                    'Small interactive interfaces where direct DOM updates matter.'
-                                )
-                            )
-                        ),
-
-                        div(
-                            css`jetz-fit-card jetz-fit-card-alt`,
-
-                            strong(
-                                'Reach for something else when...'
+                            li(
+                                'Dashboards and internal tools without a heavy toolchain.'
                             ),
 
-                            ul(
-                                li(
-                                    'Your team is required to write JSX or TSX.'
-                                ),
-
-                                li(
-                                    'You are shipping a content-heavy static site with no interactivity, where plain HTML or a static site generator is enough.'
-                                )
-                            )
-                        )
-                    )
-                )
-            ),
-
-
-            // =====================================================================
-            // PERFORMANCE CHART
-            // =====================================================================
-
-            section(
-                {
-                    id: 'chart',
-                    class: 'jetz-section'
-                },
-
-                div(
-                    {
-                        class: 'container'
-                    },
-
-                    // -- header ----------------------------------------------------
-
-                    div(
-                        css`jetz-section-heading text-center jetz-reveal`,
-
-                        div(
-                            css`jetz-eyebrow`,
-
-                            span(
-                                css`jetz-eyebrow-dot`
+                            li(
+                                'JavaScript-first frontends built from small composable functions.'
                             ),
 
-                            'BENCHMARK & SPEED SPECTRUM'
-                        )
-                    ),
-
-
-                    // -- highlight strip ---------------------------------------------
-                    //
-                    // Sits above the tabs so the headline wins are read before the
-                    // detail. The numbers come from CHART_METRICS, so they cannot
-                    // drift away from the bars underneath.
-
-                    div(
-                        css`jetz-chart-highlights`,
-
-                        ...CHART_HIGHLIGHTS.map(chartHighlight)
-                    ),
-
-
-                    // -- metric tabs ------------------------------------------------
-
-                    div(
-                        {
-                            class: 'jetz-chart-tabs jetz-reveal',
-                            role: 'tablist'
-                        },
-
-                        ...CHART_TABS.map(tab => chartTab(tab.key, tab.label))
-                    ),
-
-
-                    // -- the bars ---------------------------------------------------
-
-                    ...CHART_TABS.map(tab => chartPanel(tab.key)),
-
-
-                    // -- methodology ----------------------------------------------
-
-                    p(
-                        css`jetz-bench-source`,
-
-                        '* Tested in Chrome DevTools on an Intel i7/M-Series with 50,000 reactive records and 500 active DOM rows. Benchmarks are taken after triggering the Garbage Collector (post-GC). Bar lengths are scaled against the slowest framework in each metric, with a minimum width so the 0.00 ms result stays visible.'
-                    ),
-
-                    a(
-                        {
-                            class: 'jetz-chart-method-link',
-                            href: '/stress.html'
-                        },
-
-                        'See the Methodology & Interactive Stress Test Demo',
-
-                        span('→')
-                    )
-                )
-            ),
-
-
-            // =====================================================================
-            // PAINT-AWARE SCHEDULING
-            // =====================================================================
-
-            section(
-                {
-                    id: 'defer',
-                    class: 'jetz-section jetz-section-soft'
-                },
-
-                div(
-                    {
-                        class: 'container'
-                    },
-
-                    // -- header ----------------------------------------------------
-
-                    div(
-                        css`jetz-section-heading text-center jetz-reveal`,
-
-                        div(
-                            css`jetz-eyebrow`,
-
-                            span(
-                                css`jetz-eyebrow-dot`
-                            ),
-
-                            'PAINT-AWARE SCHEDULING'
-                        )
-                    ),
-
-
-                    // -- the whole scheduling API in six lines ---------------------
-
-                    div(
-                        css`jetz-reveal`,
-
-                        div(
-                            css`jetz-window jetz-snippet-window`,
-
-                            div(
-                                css`jetz-window-bar`,
-
-                                div(
-                                    css`jetz-window-dots`,
-
-                                    span(),
-
-                                    span(),
-
-                                    span()
-                                ),
-
-                                small('defer.js')
-                            ),
-
-                            pre(
-                                css`jetz-hero-code-content`,
-
-                                code(
-                                    css`language-javascript`,
-
-                                    highlight(deferSnippet)
-                                )
+                            li(
+                                'Small interactive interfaces where direct DOM updates matter.'
                             )
                         )
                     ),
 
-                    p(
-                        css`jetz-bench-source`,
+                    div(
+                        css`jetz-fit-card jetz-fit-card-alt`,
 
-                        '* Measured in Chrome on the bundled stress test with defer() enabled: the paint gap is the single frame Jetz waits out so the indicator is on screen before the heavy write runs, and the latency figures come from a full pagination sweep over 50,000 reactive rows.'
+                        strong(
+                            'Reach for something else when...'
+                        ),
+
+                        ul(
+                            li(
+                                'Your team is required to write JSX or TSX.'
+                            ),
+
+                            li(
+                                'You are shipping a content-heavy static site with no interactivity, where plain HTML or a static site generator is enough.'
+                            )
+                        )
                     )
                 )
-            ),
+            )
+        ),
+
+
+        // =====================================================================
+        // BENCHMARK
+        // =====================================================================
+
+        section(
+            { id: 'benchmark', class: 'jetz-section jetz-section-soft' },
+
+            div({ class: 'container' },
+                div(css`jetz-section-heading text-center jetz-reveal`,
+                    div(css`jetz-eyebrow`, span(css`jetz-eyebrow-dot`), 'MEASURED, NOT PROMISED'),
+                    h2('Fast at ', span(css`jetz-gradient-text`, 'updates')),
+                    p('State writes straight to the DOM node it is bound to. There is no virtual DOM to re-render and compare.')
+                ),
+
+                div(css`jetz-chart-highlights`, ...CHART_HIGHLIGHTS.map(chartHighlight)),
+
+                div({ class: 'jetz-chart-tabs jetz-reveal', role: 'tablist' },
+                    ...CHART_TABS.map(tab => chartTab(tab.key, tab.label))
+                ),
+
+                ...CHART_TABS.map(tab => chartPanel(tab.key)),
+
+                div(css`jetz-results jetz-reveal`,
+                    table(
+                        thead(tr(th('Operation'), ...ARMS.map(arm => th(ARM_NAMES[arm])))),
+                        tbody(...ops.map(op => tr(
+                            th(op.label),
+                            ...ARMS.map(arm => td(
+                                // the quickest of the three frameworks on this row
+                                op.ms[arm] === Math.min(op.ms.jetz, op.ms.react, op.ms.vue) && arm !== 'vanilla'
+                                    ? css`is-best` : css``,
+                                formatMs(op.ms[arm])
+                            ))
+                        )))
+                    )
+                ),
+
+                div(css`jetz-bench-tradeoff jetz-reveal`,
+                    strong('Where Jetz is behind'),
+                    p(`Building rows costs more than the best of React and Vue on ${behind.map(op => op.label.split(' · ')[0].toLowerCase()).join(', ')}. `
+                        + `Holding 10,000 rows takes ${heapMb.jetz} MB of heap, against ${heapMb.react} MB for React and ${heapMb.vue} MB for Vue: fine-grained updates keep state per row.`)
+                ),
+
+                p(css`jetz-bench-source`,
+                    `Median of ${env.samples} runs per operation on ${env.date}: Jetz ${env.jetz} (${env.commit}), ${env.cpu}, ${env.browser}, headless. `
+                    + 'React and Vue use plain render functions, without memo or compiled templates, which would narrow the update gaps. Times end at the last DOM change and exclude layout and paint. Run it yourself: npm run bench:cli in benchmark/.'
+                ),
+
+                div(css`jetz-cta-actions jetz-reveal`,
+                    a({ class: 'jetz-btn-primary', href: '/stress.html' }, 'Try the Stress Test Demo', span('→')),
+                    a({
+                        class: 'jetz-btn-secondary',
+                        href: 'https://github.com/devarofi/jetz/tree/main/benchmark',
+                        target: '_blank',
+                        rel: 'noreferrer'
+                    }, 'See the benchmark code', span('↗'))
+                )
+            )
+        ),
+
+
+        // =====================================================================
+        // PAINT-AWARE SCHEDULING
+        // =====================================================================
+
+        section(
+            { id: 'defer', class: 'jetz-section jetz-section-white' },
+
+            div({ class: 'container' },
+                div(css`jetz-section-heading text-center jetz-reveal`,
+                    div(css`jetz-eyebrow`, span(css`jetz-eyebrow-dot`), 'PAINT-AWARE SCHEDULING'),
+                    p('defer() lets the loading indicator paint before a heavy update starts.')
+                ),
+                div(css`jetz-reveal`,
+                    div(css`jetz-window jetz-snippet-window`,
+                        div(css`jetz-window-bar`,
+                            div(css`jetz-window-dots`, span(), span(), span()),
+                            small('defer.js')
+                        ),
+                        pre(css`jetz-hero-code-content`, code(css`language-javascript`, highlight(deferSnippet)))
+                    )
+                )
+            )
         ),
 
 

@@ -70,6 +70,16 @@ npm run bench:cli -- --compare=results/before.json
 Compare only results from the same machine, browser and throttle setting. CLI results are not
 comparable with `npm run bench`, which runs all arms in one page.
 
+### Landing page figures
+
+The numbers on the home page are generated, never typed. After a change that affects them:
+
+```bash
+npm run bench:cli -- --out=results/latest.json
+node cli.mjs --ops=create10k --rounds=1 --samples=1 --out=results/memory.json
+node export-landing.mjs   # writes src/components/home/benchmark-data.js
+```
+
 ## What is measured
 
 Nine operations from the published suite, at 1,000 and 10,000 rows:

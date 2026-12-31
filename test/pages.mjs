@@ -1,4 +1,5 @@
 import { existsSync, statSync } from 'node:fs';
+import { BENCHMARK } from '../src/components/home/benchmark-data.js';
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -135,7 +136,7 @@ const probe = () => page.evaluate(() => {
 		})(),
 		themeSurfaces: {
 			page: styleOf('body', 'backgroundColor'),
-			card: styleOf('.jetz-benefit-card', 'backgroundColor'),
+			card: styleOf('.jetz-chart-highlight', 'backgroundColor'),
 			header: styleOf('.jetz-header', 'backgroundColor'),
 			table: styleOf('.jetz-compare', 'backgroundColor'),
 			heroWash: styleOf('.jetz-hero', 'backgroundImage'),
@@ -292,7 +293,7 @@ assert('/ home logo image loads', await page.$eval('.jetz-brand img', el => el.c
 assert('/ home groups section links under Explore', await page.$eval('.jetz-nav-dropdown summary', el => el.textContent.trim().startsWith('Explore')), true);
 assert('/ home keeps section links collapsed by default', await page.$eval('.jetz-nav-dropdown', el => el.open), false);
 await page.click('.jetz-nav-dropdown-trigger');
-assert('/ home includes all six section links in Explore', await page.$$eval('.jetz-nav-dropdown-menu a', links => links.map(link => link.textContent.trim()).join('|')), 'Core primitives|Examples|Compare|Benchmark|Chart|Get started');
+assert('/ home includes all six section links in Explore', await page.$$eval('.jetz-nav-dropdown-menu a', links => links.map(link => link.textContent.trim()).join('|')), 'Server rendering|Core primitives|Examples|Compare|Benchmark|Get started');
 await page.evaluate(() => {
 	const sectionLink = document.querySelector('.jetz-nav-dropdown-menu a[href="#why"]');
 	sectionLink.addEventListener('click', event => event.preventDefault(), { once: true });
@@ -402,115 +403,60 @@ assertTrue('/ home names Jetz and the alternatives', (await page.$eval('.jetz-co
 assert('/ home shows both the fit and the trade-off cards', await page.$$eval('#special .jetz-fit-card', cards => cards.length), 2);
 assertTrue('/ home keeps the comparison anchored on the page', await page.$eval('#special', el => el.classList.contains('jetz-section')));
 
-// --- the benchmark section proves the memory & speed claims ------------------
-section('/: benchmark section');
-assertTrue('/ home renders the benchmark section', await page.$eval('#benchmark', el => el.classList.contains('jetz-section-soft')));
-assert('/ home badges the section as a benchmark', (await page.$eval('#benchmark .jetz-eyebrow', el => el.textContent.trim())), 'BENCHMARK & PERFORMANCE');
-assert('/ home headlines the 50,000 row scale', (await page.$eval('#benchmark h2', el => el.textContent.replace(/\s+/g, ' ').trim())), 'Scale 50,000 Data Without Memory Compromise');
-assert('/ home shows four key metric cards', await page.$$eval('#benchmark .jetz-metric-card', cards => cards.length), 4);
-assert('/ home reuses the page card shell for its metrics', await page.$$eval('#benchmark .jetz-metric-card', cards => cards.every(card => card.classList.contains('jetz-benefit-card'))), true);
-assert('/ home lays the metric cards out two by two', await page.$eval('#benchmark .jetz-metric-grid', el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 2);
-assert('/ home reports the heap footprint', (await page.$$eval('#benchmark .jetz-metric-value', els => els.map(el => el.textContent).join('|'))), '87.7 MB|14.03 ms|5.2 ms|< 60 ms');
-assert('/ home names every metric card', (await page.$$eval('#benchmark .jetz-metric-label', els => els.map(el => el.textContent).join('|'))), 'JS Heap Footprint|Average Page Change|Non-Blocking Paint Gap|P95 Frame Latency');
-assert('/ home explains every metric card', (await page.$$eval('#benchmark .jetz-metric-note', els => els.map(el => el.textContent).join('|'))), 'Raw RAM usage for 50,000 live reactive rows in memory.|Instant 500-row DOM reconciliation under 1 frame (60 FPS).|Powered by native defer() scheduling for zero visual delay.|Uninterrupted Main Thread');
-assert('/ home accents the metric numbers in the house blue', await page.$eval('.jetz-metric-value', el => getComputedStyle(el).color), 'rgb(36, 118, 173)');
-assert('/ home backs the cards with a measured proof strip', await page.$$eval('.jetz-bench-proof-item', items => items.length), 4);
-assert('/ home backs the cards with the supporting metrics', (await page.$eval('.jetz-bench-proof', el => el.textContent.replace(/\s+/g, ' ').trim())), '87.7 MBJS Heap After GC1.6 msSingle Row Update0%Memory Leak (Auto-cleanup on unmount)2,500+Tested Stable Page Cycles');
-assertTrue('/ home cites the DevTools measurement behind the numbers', (await page.$eval('#benchmark .jetz-bench-source', el => el.textContent)).includes('87.7 MB (post-GC)'));
-assert('/ home keeps both comparison tables in the mega section', await page.$$eval('#benchmark .jetz-compare', tables => tables.length), 2);
-assert('/ home compares six benchmark concerns', await page.$eval('#benchmark .jetz-compare', table => table.querySelectorAll('.jetz-compare-row:not(.jetz-compare-head)').length), 6);
-assert('/ home heads the benchmark table with both architectures', (await page.$eval('#benchmark .jetz-compare', table => [...table.querySelectorAll('.jetz-compare-head > span')].map(el => el.textContent).join('|'))), 'Feature / Metric|Jetz Framework|Virtual DOM (React-like)');
-assertTrue('/ home keeps the Jetz column highlighted', await page.$eval('#benchmark .jetz-compare-jetz', el => el.classList.contains('jetz-compare-cell')));
-assertTrue('/ home leaves the authoring comparison wording alone', (await page.$eval('#special .jetz-compare-head', el => el.textContent)).includes('JSX and template frameworks'));
-assertTrue('/ home states the single row update win', (await page.$eval('#benchmark .jetz-compare', el => el.textContent)).includes('1.6 ms (Near Instant)'));
-// the whole benchmark section is English-only: no Indonesian wording survives
-assertTrue('/ home writes the benchmark section in English', !(await page.$eval('#benchmark', el => el.textContent))
-	.match(/Skala|Kompromi|Penggunaan|reaktif aktif|Mendekati|Footprint Memori|Stabilitas Sweep|Siklus paginasi|Fitur \/ Metrik|Diukur|dibersihkan otomatis|Perlu dipantau|Coba Stress|Baca Dokumentasi|Arsitektur Reaktivitas/));
-assert('/ home keeps the English thousands separator in the figure', (await page.$eval('#benchmark .jetz-bench-figure', el => el.textContent)), '50,000');
-assert('/ home sends the primary CTA to the stress test', await page.$eval('#benchmark .jetz-btn-primary', el => el.getAttribute('href')), '/stress.html');
-assert('/ home points the secondary CTA at the reconciler docs', await page.$eval('#benchmark .jetz-btn-secondary', el => el.getAttribute('href')), 'https://github.com/devarofi/jetz#7-keyed-list-reconciliation-loop');
-assertTrue('/ home never renders a placeholder benchmark value', !(await page.$eval('#benchmark', el => el.textContent)).includes('[object Object]'));
+// --- server rendering is shown right after the hero ---------------------------
+section('/: server rendering section');
+assert('/ home puts server rendering right after the hero', await page.$eval('#ssr', el => el.previousElementSibling.className.split(' ')[0]), 'jetz-hero');
+assertTrue('/ home shows the one-file setup', (await page.$eval('#ssr pre', el => el.textContent)).includes('ssr: true'));
+assert('/ home links to the SSR guide', await page.$eval('#ssr .jetz-btn-primary', el => el.getAttribute('href')), '/docs/ssr');
+assert('/ home offers the starter download', await page.$eval('#ssr .jetz-btn-secondary', el => el.getAttribute('href')), '/downloads/jetz-ssr-simple.zip');
+assertTrue('/ home says which release has defineApp', (await page.$eval('#ssr .jetz-ssr-note', el => el.textContent)).includes('after 1.5.1'));
 
-// --- the performance chart answers "how fast, really?" ----------------------
-section('/: performance chart section');
-assert('/ home renders the chart section', await page.$eval('#chart', el => el.classList.contains('jetz-section')), true);
-assert('/ home badges the chart as a speed spectrum', (await page.$eval('#chart .jetz-eyebrow', el => el.textContent.trim())), 'BENCHMARK & SPEED SPECTRUM');
-assert('/ home offers four metric tabs', await page.$$eval('#chart .jetz-chart-tab', tabs => tabs.length), 4);
-assert('/ home labels every metric tab', (await page.$$eval('#chart .jetz-chart-tab', tabs => tabs.map(tab => tab.textContent.trim()).join('|'))), 'Partial Update Speed (ms)|Memory Footprint (MB)|Page Change Speed (ms)|DOM Mount Speed (ms)');
-assert('/ home marks one metric tab as selected by default', await page.$$eval('#chart .jetz-chart-tab', tabs => tabs.filter(tab => tab.getAttribute('aria-selected') === 'true').length), 1);
-assert('/ home marks the first metric tab active by default', await page.$eval('#chart .jetz-chart-tab', tab => tab.classList.contains('is-active')), true);
-// only the active panel is in the DOM, so the bars can never disagree with the tab
-assert('/ home renders exactly one chart panel at a time', await page.$$eval('#chart .jetz-chart-panel', panels => panels.length), 1);
-assert('/ home titles the default metric panel', (await page.$eval('#chart .jetz-chart-panel .jetz-chart-axis strong', el => el.textContent)), 'Single Row Partial Update Time');
-// "lower is better" is stated, because a shorter bar winning is otherwise ambiguous
-assert('/ home states the direction that wins', (await page.$eval('#chart .jetz-chart-axis span', el => el.textContent)), 'Lower is better');
-assert('/ home draws one bar per framework', await page.$$eval('#chart .jetz-chart-bar', bars => bars.length), 5);
-assert('/ home names every framework on the default metric', (await page.$$eval('#chart .jetz-chart-name', els => els.map(el => el.textContent).join('|'))), 'Jetz Framework|SolidJS|Svelte 5|Vue 3|React 19');
-assert('/ home prints the update figures', (await page.$$eval('#chart .jetz-chart-value', els => els.map(el => el.textContent).join('|'))), '1.60 ms|2.10 ms|2.80 ms|3.20 ms|12.50 ms');
-assert('/ home badges exactly the Jetz bar', (await page.$$eval('#chart .jetz-chart-badge', els => els.map(el => el.textContent).join('|'))), 'JETZ');
-assert('/ home highlights only the Jetz bar', await page.$$eval('#chart .jetz-chart-bar', bars => bars.filter(bar => bar.classList.contains('jetz-chart-bar-jetz')).length), 1);
-assert('/ home colours the Jetz bar in the house cyan', await page.$eval('#chart .jetz-chart-bar-jetz .jetz-chart-name', el => getComputedStyle(el).color), 'rgb(8, 145, 178)');
-assert('/ home mutes the competing bars', await page.$eval('#chart .jetz-chart-bar:not(.jetz-chart-bar-jetz) .jetz-chart-name', el => getComputedStyle(el).color), 'rgb(36, 59, 83)');
-// the fastest result is 1.60 ms, so the Jetz bar must be visibly narrower but present
-assertTrue('/ home keeps the 1.60 ms Jetz bar visible', parseFloat(await page.$eval('#chart .jetz-chart-bar-jetz .jetz-chart-fill', el => el.style.width)) > 0);
-assert('/ home scales the slowest bar to full width', await page.$eval('#chart .jetz-chart-bar:last-child .jetz-chart-fill', el => el.style.width), '100%');
-assertTrue('/ home cites the methodology under the chart', (await page.$eval('#chart .jetz-bench-source', el => el.textContent)).includes('Intel i7/M-Series'));
-assertTrue('/ home discloses the post-GC condition', (await page.$eval('#chart .jetz-bench-source', el => el.textContent)).toLowerCase().includes('post-gc'));
-assert('/ home links the chart to the stress test', await page.$eval('#chart .jetz-chart-method-link', el => el.getAttribute('href')), '/stress.html');
-assertTrue('/ home names the methodology link', (await page.$eval('#chart .jetz-chart-method-link', el => el.textContent)).includes('Methodology'));
-// the chart section is English-only, like the benchmark section above it.
-// word boundaries matter here: a bare "Performa" also matches "Performance"
-assertTrue('/ home writes the chart section in English', !(await page.$eval('#chart', el => el.textContent))
-	.match(/\bPerforma\b|\bLihat\b|\bDites\b|\bKompromi\b|reaktif aktif|\bMengungguli\b|\bTanpa\b|dataset reaktif|baris DOM|\bSiklus\b|\bPenggunaan\b|\bMemori\b/));
-assertTrue('/ home never renders a placeholder chart value', !(await page.$eval('#chart', el => el.textContent)).includes('[object Object]'));
+// --- every benchmark figure comes from the measured data file ----------------
+section('/: benchmark section');
+const msText = value => `${value < 10 ? value.toFixed(2) : Math.round(value)} ms`;
+const measured = id => BENCHMARK.ops.find(op => op.id === id).ms;
+const byValue = values => Object.entries(values).sort((a, b) => a[1] - b[1]);
+assertTrue('/ home renders the benchmark section', await page.$eval('#benchmark', el => el.classList.contains('jetz-section-soft')));
+assert('/ home badges the section as measured', await page.$eval('#benchmark .jetz-eyebrow', el => el.textContent.trim()), 'MEASURED, NOT PROMISED');
+assert('/ home lists every measured operation', await page.$$eval('#benchmark .jetz-results tbody tr', rows => rows.length), BENCHMARK.ops.length);
+assert('/ home prints the measured Jetz column', await page.$$eval('#benchmark .jetz-results tbody tr td:nth-of-type(1)', cells => cells.map(cell => cell.textContent).join('|')), BENCHMARK.ops.map(op => msText(op.ms.jetz)).join('|'));
+assertTrue('/ home admits where Jetz is behind', (await page.$eval('#benchmark .jetz-bench-tradeoff', el => el.textContent)).includes(`${BENCHMARK.heapMb.jetz} MB`));
+assertTrue('/ home states the machine and the date', (await page.$eval('#benchmark .jetz-bench-source', el => el.textContent)).includes(BENCHMARK.env.date));
+assertTrue('/ home drops frameworks nobody measured', !(await page.$eval('#benchmark', el => el.textContent)).match(/SolidJS|Svelte/));
+assert('/ home sends the primary CTA to the stress test', await page.$eval('#benchmark .jetz-btn-primary', el => el.getAttribute('href')), '/stress.html');
+assertTrue('/ home never renders a placeholder benchmark value', !(await page.$eval('#benchmark', el => el.textContent)).match(/\[object Object\]|NaN|undefined/));
+
+section('/: benchmark chart');
+assert('/ home labels every metric tab', await page.$$eval('#benchmark .jetz-chart-tab', tabs => tabs.map(tab => tab.textContent.trim()).join('|')), 'Select a row|Update rows|Create rows|Bundle size|Memory');
+assert('/ home marks the first metric tab active by default', await page.$eval('#benchmark .jetz-chart-tab', tab => tab.classList.contains('is-active')), true);
+assert('/ home renders exactly one chart panel at a time', await page.$$eval('#benchmark .jetz-chart-panel', panels => panels.length), 1);
+assert('/ home states the direction that wins', await page.$eval('#benchmark .jetz-chart-axis span', el => el.textContent), 'Lower is better');
+assert('/ home orders the bars by the measured values', await page.$$eval('#benchmark .jetz-chart-value', els => els.map(el => el.textContent).join('|')), byValue(measured('select10k')).map(([, value]) => msText(value)).join('|'));
+assert('/ home highlights only the Jetz bar', await page.$$eval('#benchmark .jetz-chart-bar-jetz', bars => bars.length), 1);
+assert('/ home colours the Jetz bar in the house cyan', await page.$eval('#benchmark .jetz-chart-bar-jetz .jetz-chart-name', el => getComputedStyle(el).color), 'rgb(8, 145, 178)');
+assert('/ home scales the slowest bar to full width', await page.$eval('#benchmark .jetz-chart-bar:last-of-type .jetz-chart-fill', el => el.style.width), '100%');
+
+const switchTo = async label => {
+	await page.evaluate(text => [...document.querySelectorAll('#benchmark .jetz-chart-tab')]
+		.find(tab => tab.textContent.trim() === text).click(), label);
+	await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+	return page.$$eval('#benchmark .jetz-chart-value', els => els.map(el => el.textContent).join('|'));
+};
+assert('/ home charts the measured heap', await switchTo('Memory'), byValue(BENCHMARK.heapMb).map(([, value]) => `${value} MB`).join('|'));
+assert('/ home charts the measured bundle size', await switchTo('Bundle size'), byValue(BENCHMARK.gzipKb).map(([, value]) => `${value} kB`).join('|'));
+assert('/ home charts the measured update time', await switchTo('Update rows'), byValue(measured('partial10k')).map(([, value]) => msText(value)).join('|'));
+await switchTo('Select a row');
 
 // --- defer() keeps the frame budget intact under a heavy DOM -----------------
 section('/: paint-aware scheduling section');
-assertTrue('/ home renders the paint-aware section', await page.$eval('#defer', el => el.classList.contains('jetz-section-soft')));
+assertTrue('/ home renders the paint-aware section', await page.$eval('#defer', el => el.classList.contains('jetz-section-white')));
 assert('/ home badges the paint-aware block', (await page.$eval('#defer .jetz-eyebrow', el => el.textContent.trim())), 'PAINT-AWARE SCHEDULING');
 assert('/ home tags the defer() snippet with its language', await page.$eval('#defer pre.jetz-hero-code-content code', el => el.className), 'language-javascript');
 assertTrue('/ home highlights the defer() snippet', (await page.$$eval('#defer pre.jetz-hero-code-content .token.keyword', tokens => tokens.length)) > 0);
 assertTrue('/ home keeps the defer() call intact', (await page.$eval('#defer pre.jetz-hero-code-content', el => el.textContent)).includes('defer(() => currentPage.value++, { loadingState: isPending });'));
-assertTrue('/ home cites the measurement behind the paint gap', (await page.$eval('#defer .jetz-bench-source', el => el.textContent)).includes('paint gap'));
 assertTrue('/ home writes the paint-aware section in English', !(await page.$eval('#defer', el => el.textContent)).match(/Skala|Kompromi|Penggunaan|Mendekati|reaktif aktif/));
 assertTrue('/ home never renders a placeholder paint value', !(await page.$eval('#defer', el => el.textContent)).includes('[object Object]'));
 
-// switching tabs swaps the whole panel, values and bar order included
-const switchTo = async label => {
-	await page.evaluate(text => [...document.querySelectorAll('#chart .jetz-chart-tab')]
-		.find(tab => tab.textContent.trim() === text).click(), label);
-	await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-	return page.evaluate(() => ({
-		title: document.querySelector('#chart .jetz-chart-panel .jetz-chart-axis strong').textContent,
-		names: [...document.querySelectorAll('#chart .jetz-chart-name')].map(el => el.textContent).join('|'),
-		values: [...document.querySelectorAll('#chart .jetz-chart-value')].map(el => el.textContent).join('|'),
-		panels: document.querySelectorAll('#chart .jetz-chart-panel').length,
-		selected: [...document.querySelectorAll('#chart .jetz-chart-tab')].filter(tab => tab.getAttribute('aria-selected') === 'true').map(tab => tab.textContent.trim()).join('|'),
-		widths: [...document.querySelectorAll('#chart .jetz-chart-fill')].map(el => el.style.width).join('|')
-	}));
-};
-
-const memory = await switchTo('Memory Footprint (MB)');
-assert('/ home switches the chart to the memory metric', memory.title, 'Memory Footprint After Garbage Collection');
-assert('/ home prints the memory figures', memory.values, '87.7 MB|110 MB|135 MB|180 MB|230 MB');
-assert('/ home keeps the memory bar order', memory.names, 'Jetz Framework|SolidJS|Svelte 5|Vue 3|React 19');
-assert('/ home still shows one panel after switching', memory.panels, 1);
-assert('/ home moves the selected tab with the panel', memory.selected, 'Memory Footprint (MB)');
-
-const pageChange = await switchTo('Page Change Speed (ms)');
-assert('/ home switches the chart to the page-change metric', pageChange.title, 'Page Change with defer() Scheduling');
-assert('/ home prints the page-change figures', pageChange.values, '14.03 ms|~25 ms|~35 ms|~65 ms|~110 ms');
-assert('/ home keeps the page-change bar order', pageChange.names, 'Jetz Framework|SolidJS|Svelte 5|Vue 3|React 19');
-assert('/ home still shows one panel after switching tabs', pageChange.panels, 1);
-assert('/ home moves the selected tab with the page-change panel', pageChange.selected, 'Page Change Speed (ms)');
-
-const mount = await switchTo('DOM Mount Speed (ms)');
-assert('/ home switches the chart to the mount metric', mount.title, 'Mounting 500 Rows to the DOM');
-assert('/ home prints the mount figures', mount.values, '58 ms|65 ms|77 ms|95 ms|150 ms');
-// on this metric Jetz is third, so the rendered order has to actually change
-assert('/ home re-ranks the bars for the mount metric', mount.names, 'SolidJS|Svelte 5|Jetz Framework|Vue 3|React 19');
-assert('/ home repaints the bars on every switch', mount.widths !== memory.widths, true);
-assert('/ home keeps the Jetz bar highlighted across switches', await page.$$eval('#chart .jetz-chart-bar-jetz .jetz-chart-value', els => els.map(el => el.textContent).join('|')), '77 ms');
 // --- the scroll reveal ------------------------------------------------------
 // The animation must never be able to hide content it cannot bring back, so
 // these check both the animation itself and the class that guards it.
@@ -523,13 +469,13 @@ assertTrue('/ home runs the fade-in-up keyframes', await page.evaluate(() =>
 	getComputedStyle(document.querySelector('#welcome-page .jetz-reveal.is-visible')).animationName === 'jetz-fade-in-up'));
 // the panels behind both tab strips are rebuilt by ifElse() on click, so they
 // must stay out of the reveal set or they would never be un-hidden
-assert('/ home leaves the chart panel out of the reveal set', await page.$$eval('#chart .jetz-chart-panel', els => els.filter(el => el.classList.contains('jetz-reveal')).length), 0);
+assert('/ home leaves the chart panel out of the reveal set', await page.$$eval('#benchmark .jetz-chart-panel', els => els.filter(el => el.classList.contains('jetz-reveal')).length), 0);
 assert('/ home leaves the code panel out of the reveal set', await page.$$eval('.jetz-code-panel', els => els.filter(el => el.classList.contains('jetz-reveal')).length), 0);
 // switching a tab builds a brand new panel: it has to be visible, not stranded
-await page.evaluate(() => [...document.querySelectorAll('#chart .jetz-chart-tab')]
-	.find(tab => tab.textContent.trim() === 'Memory Footprint (MB)').click());
+await page.evaluate(() => [...document.querySelectorAll('#benchmark .jetz-chart-tab')]
+	.find(tab => tab.textContent.trim() === 'Memory').click());
 await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-assert('/ home keeps a freshly swapped chart panel visible', await page.$eval('#chart .jetz-chart-panel', el => getComputedStyle(el).opacity), '1');
+assert('/ home keeps a freshly swapped chart panel visible', await page.$eval('#benchmark .jetz-chart-panel', el => getComputedStyle(el).opacity), '1');
 
 // the gate is what holds content at opacity 0, so with it gone nothing is hidden
 assertTrue('/ home hides nothing without the gate class', await page.evaluate(() => {
@@ -548,32 +494,31 @@ assertTrue('/ home hides nothing without the gate class', await page.evaluate(()
 // Logos, the highlight strip, the thick gradient bar and the glass control are
 // the things that make the section read as a benchmark rather than a list.
 section('/: chart visual design');
-assert('/ home marks every framework with a logo', await page.$$eval('#chart .jetz-chart-logo', els => els.length), 5);
-assert('/ home draws the rival marks as inline svg', await page.$$eval('#chart .jetz-chart-logo svg', els => els.length), 4);
-assert('/ home keeps the real Jetz logo as an image', (await page.$$eval('#chart .jetz-chart-logo img', els => els.map(el => el.getAttribute('alt')).join('|'))), 'Jetz Framework logo');
-assert('/ home gives every mark a readable box', await page.$eval('#chart .jetz-chart-logo', el => getComputedStyle(el).width), '26px');
+assert('/ home marks every framework with a logo', await page.$$eval('#benchmark .jetz-chart-logo', els => els.length), 4);
+assert('/ home draws the rival marks as inline svg', await page.$$eval('#benchmark .jetz-chart-logo svg', els => els.length), 3);
+assert('/ home keeps the real Jetz logo as an image', (await page.$$eval('#benchmark .jetz-chart-logo img', els => els.map(el => el.getAttribute('alt')).join('|'))), 'Jetz Framework logo');
+assert('/ home gives every mark a readable box', await page.$eval('#benchmark .jetz-chart-logo', el => getComputedStyle(el).width), '26px');
 
-assert('/ home shows three highlight cards', await page.$$eval('#chart .jetz-chart-highlight', els => els.length), 3);
-assert('/ home derives the highlights from the measured bars', (await page.$$eval('#chart .jetz-chart-highlight-body > strong', els => els.map(el => el.textContent).join('|'))), '1.60 ms|62% less memory|1.9× faster mount');
-assert('/ home labels what each highlight compares', (await page.$$eval('#chart .jetz-chart-highlight-body > small', els => els.map(el => el.textContent).join('|'))), 'single row partial update|than React 19 at 50,000 rows|than React 19 for 500 rows');
+assert('/ home shows three highlight cards', await page.$$eval('#benchmark .jetz-chart-highlight', els => els.length), 3);
+assert('/ home derives the highlights from the measured bars', (await page.$$eval('#benchmark .jetz-chart-highlight-body > strong', els => els.map(el => el.textContent).join('|'))), [msText(measured('select10k').jetz), `${Math.round(measured('partial10k').react / measured('partial10k').jetz)}× faster updates`, `${BENCHMARK.gzipKb.jetz} kB gzipped`].join('|'));
 
-assert('/ home draws the bars thick', await page.$eval('#chart .jetz-chart-track', el => getComputedStyle(el).height), '18px');
-assertTrue('/ home rounds the bars fully', await page.$eval('#chart .jetz-chart-track', el => getComputedStyle(el).borderRadius) === '999px');
-assertTrue('/ home gives the Jetz bar the neon gradient', (await page.$eval('#chart .jetz-chart-bar-jetz .jetz-chart-fill', el => getComputedStyle(el).backgroundImage)).includes('linear-gradient'));
-assertTrue('/ home glows the Jetz bar', (await page.$eval('#chart .jetz-chart-bar-jetz .jetz-chart-fill', el => getComputedStyle(el).boxShadow)).includes('34, 211, 238'));
-assert('/ home keeps the rival bars a flat slate', await page.$eval('#chart .jetz-chart-bar:not(.jetz-chart-bar-jetz) .jetz-chart-fill', el => getComputedStyle(el).backgroundImage), 'none');
-assert('/ home outlines the framework badge in neon', await page.$eval('#chart .jetz-chart-badge', el => getComputedStyle(el).borderTopColor), 'rgb(8, 145, 178)');
-assert('/ home rounds the tab control into a pill', await page.$eval('#chart .jetz-chart-tabs', el => getComputedStyle(el).borderRadius), '999px');
-assert('/ home lights the active tab as a white pill', await page.$eval('#chart .jetz-chart-tab.is-active', el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
-assertTrue('/ home glows the active tab', (await page.$eval('#chart .jetz-chart-tab.is-active', el => getComputedStyle(el).boxShadow)).includes('34, 211, 238'));
+assert('/ home draws the bars thick', await page.$eval('#benchmark .jetz-chart-track', el => getComputedStyle(el).height), '18px');
+assertTrue('/ home rounds the bars fully', await page.$eval('#benchmark .jetz-chart-track', el => getComputedStyle(el).borderRadius) === '999px');
+assertTrue('/ home gives the Jetz bar the neon gradient', (await page.$eval('#benchmark .jetz-chart-bar-jetz .jetz-chart-fill', el => getComputedStyle(el).backgroundImage)).includes('linear-gradient'));
+assertTrue('/ home glows the Jetz bar', (await page.$eval('#benchmark .jetz-chart-bar-jetz .jetz-chart-fill', el => getComputedStyle(el).boxShadow)).includes('34, 211, 238'));
+assert('/ home keeps the rival bars a flat slate', await page.$eval('#benchmark .jetz-chart-bar:not(.jetz-chart-bar-jetz) .jetz-chart-fill', el => getComputedStyle(el).backgroundImage), 'none');
+assert('/ home outlines the framework badge in neon', await page.$eval('#benchmark .jetz-chart-badge', el => getComputedStyle(el).borderTopColor), 'rgb(8, 145, 178)');
+assert('/ home rounds the tab control into a pill', await page.$eval('#benchmark .jetz-chart-tabs', el => getComputedStyle(el).borderRadius), '999px');
+assert('/ home lights the active tab as a white pill', await page.$eval('#benchmark .jetz-chart-tab.is-active', el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
+assertTrue('/ home glows the active tab', (await page.$eval('#benchmark .jetz-chart-tab.is-active', el => getComputedStyle(el).boxShadow)).includes('34, 211, 238'));
 
 // bars grow from nothing to their target, staggered row by row
 const growth = await page.evaluate(() => ({
-	grown: document.querySelector('#chart .jetz-chart-panel').classList.contains('is-grown'),
-	delays: [...document.querySelectorAll('#chart .jetz-chart-fill')].map(el => el.style.transitionDelay).join('|'),
+	grown: document.querySelector('#benchmark .jetz-chart-panel').classList.contains('is-grown'),
+	delays: [...document.querySelectorAll('#benchmark .jetz-chart-fill')].map(el => el.style.transitionDelay).join('|'),
 	collapsed: (() => {
-		const el = document.querySelector('#chart .jetz-chart-fill');
-		const panel = document.querySelector('#chart .jetz-chart-panel');
+		const el = document.querySelector('#benchmark .jetz-chart-fill');
+		const panel = document.querySelector('#benchmark .jetz-chart-panel');
 		// suppress the transition so the reading is the resting value rather
 		// than whatever the animation happens to be at this instant
 		el.style.transition = 'none';
@@ -585,7 +530,7 @@ const growth = await page.evaluate(() => ({
 	})()
 }));
 assertTrue('/ home grows the bars when the chart arrives', growth.grown, true);
-assert('/ home staggers the rows as they grow', growth.delays, '0ms|90ms|180ms|270ms|360ms');
+assert('/ home staggers the rows as they grow', growth.delays, '0ms|90ms|180ms|270ms');
 assertTrue('/ home holds the bars at zero width before they grow', growth.collapsed.includes('matrix(0,'), true);
 
 
@@ -597,9 +542,9 @@ const chartThemed = await page.evaluate(async () => {
 	const settle = () => new Promise(resolve => setTimeout(resolve, 400));
 	document.documentElement.classList.add('jetz-theme-dark');
 	await settle();
-	const read = () => getComputedStyle(document.querySelector('#chart .jetz-chart-bar-jetz .jetz-chart-name')).color;
+	const read = () => getComputedStyle(document.querySelector('#benchmark .jetz-chart-bar-jetz .jetz-chart-name')).color;
 	const dark = read();
-	const darkTrack = getComputedStyle(document.querySelector('#chart .jetz-chart-track')).backgroundColor;
+	const darkTrack = getComputedStyle(document.querySelector('#benchmark .jetz-chart-track')).backgroundColor;
 	document.documentElement.classList.remove('jetz-theme-dark');
 	await settle();
 	return { dark, light: read(), darkTrack };
@@ -669,7 +614,7 @@ assert('/ the switch is operable from the keyboard', keyboarded.themeClass, fals
 assert('/ switching back restores the light page', keyboarded.themeSurfaces.page, 'rgb(255, 255, 255)');
 assert('/ switching back remembers the light choice', keyboarded.themeStored, 'light');
 assert('/ switching back shows the moon again', keyboarded.themeGlyph, '☾');
-assert('/ switching back restores the house blue accent', await page.$eval('.jetz-metric-value', el => getComputedStyle(el).color), 'rgb(36, 118, 173)');
+assert('/ switching back restores the house blue accent', await page.$eval('#ssr .jetz-label', el => getComputedStyle(el).color), 'rgb(36, 118, 173)');
 assert('/ the light theme is byte-for-byte the documented colour', keyboarded.themeInk, 'rgb(16, 32, 47)');
 
 // the stress test ships as its own document because it mounts itself into #app
