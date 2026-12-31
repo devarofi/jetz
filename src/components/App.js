@@ -1,4 +1,4 @@
-import { button, css, footer, main, span } from  "../lib/jetz-ui.js";
+import { button, css, div, footer, span } from  "../lib/jetz-ui.js";
 import { Jetz, ifElse } from "../lib/jetz.js";
 import { storedTheme, THEME_DARK, THEME_LIGHT } from "../theme.js";
 
@@ -7,7 +7,8 @@ import { storedTheme, THEME_DARK, THEME_LIGHT } from "../theme.js";
 // The pages that style their own tree hide this footer, and each of those has a
 // switch of its own instead.
 export const App = function(){
-    return main(
+    // a div: each page brings its own <main>
+    return div(
         Jetz.$route.browser(),
         footer(
             span('Author @daevsoft'),

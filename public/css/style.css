@@ -38,12 +38,12 @@ div#app:has(#jetz-docs) {
 }
 
 
-div#app:has(#landing-page)>main>footer,
-div#app:has(#calculator-page)>main>footer,
-div#app:has(#todo-page)>main>footer,
-div#app:has(#kanban-page)>main>footer,
-div#app:has(.aetheria-root)>main>footer,
-div#app:has(.playground-shell)>main>footer {
+div#app:has(#landing-page)>div>footer,
+div#app:has(#calculator-page)>div>footer,
+div#app:has(#todo-page)>div>footer,
+div#app:has(#kanban-page)>div>footer,
+div#app:has(.aetheria-root)>div>footer,
+div#app:has(.playground-shell)>div>footer {
     display: none;
 }
 
@@ -238,11 +238,11 @@ div#app:has(.playground-shell) {
     text-align: left;
 }
 
-div#app:has(#jetz-docs)>main>footer {
+div#app:has(#jetz-docs)>div>footer {
     display: none;
 }
 
-div#app:has(#welcome-page)>main>footer {
+div#app:has(#welcome-page)>div>footer {
     display: none;
 }
 

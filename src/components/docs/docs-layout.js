@@ -182,7 +182,7 @@ export function docsLayout(activePath, content) {
                     span(css`hidden rounded border border-zinc-700 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-zinc-400 sm:inline`, "DOCS")
                 )),
                 div(css`flex items-center gap-3`,
-                    span(css`hidden text-xs text-zinc-500 sm:inline`, "v1.5.0"),
+                    span(css`hidden text-xs text-zinc-500 sm:inline`, "v1.5.1"),
                     link("/", a(href`/`,
                         css`jetz-docs-home-link rounded-md px-2 py-1.5 text-xs font-semibold text-zinc-300 transition hover:bg-zinc-800 hover:text-white`,
                         "Home"

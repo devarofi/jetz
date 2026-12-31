@@ -5,7 +5,7 @@
 
   <p>
     <a href="https://github.com/devarofi/jetz/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-ISC-blue.svg" alt="License: ISC" /></a>
-    <a href="https://github.com/devarofi/jetz"><img src="https://img.shields.io/badge/version-1.5.0-emerald.svg" alt="Version 1.5.0" /></a>
+    <a href="https://github.com/devarofi/jetz"><img src="https://img.shields.io/badge/version-1.5.1-emerald.svg" alt="Version 1.5.1" /></a>
     <a href="https://github.com/devarofi/jetz/actions"><img src="https://img.shields.io/badge/tests-passing-brightgreen.svg" alt="Tests" /></a>
     <a href="https://rspack.dev"><img src="https://img.shields.io/badge/bundled_with-Rspack-orange.svg" alt="Rspack" /></a>
   </p>
@@ -997,6 +997,10 @@ recentSearches.push("Jetz"); // saved to localStorage
 | `list.insertAt(index, ...items)` | Insert items at an index |
 | `list.remove(item)` | Remove the first matching item |
 | `list.removeAt(index)` | Remove the item at an index |
+| `list.pop()` / `list.shift()` | Remove and return the last or first item (updates the page from 1.5.1) |
+| `list.unshift(...items)` / `list.splice(start, count, ...items)` | Same arguments and result as on an array (from 1.5.1) |
+| `list.reverse()` | Reverse in place; returns the list (from 1.5.1) |
+| `list.fill(value, start?, end?)` / `list.copyWithin(target, start, end?)` | As on an array, updating the page (from 1.5.1) |
 | `list.sort((a, b) => ...)` | Sort items in place; chainable |
 | `list.replaceAt(index, item)` | Swap one item and update rendered views |
 | `list.updateAt(index, fn)` | Swap one item with `fn(item, index)`; chainable |
@@ -1010,7 +1014,7 @@ recentSearches.push("Jetz"); // saved to localStorage
 | `list.toState()` | Convert plain object items into recursively reactive states |
 | `list.asUnique()` | Make duplicate string/number values distinct entries; chainable |
 | `list.asRemember(key?)` | Restore and persist the list using an optional stable key; chainable |
-| `list.size` | Returns item count |
+| `list.size` | Returns item count; updates `computed()` / `effect()` from 1.5.1 (`list.length` does not) |
 | `list.values` | Direct reference to underlying array |
 | `list.value` | Tracked snapshot of the items; assigning an array replaces the list |
 | `list.version` | The `State` behind that snapshot — what `computed()` and `effect()` subscribe to |
@@ -1982,17 +1986,19 @@ import { JetzSession, sessionOf } from "jetz/session";
 const session = new JetzSession({ user: null, theme: "dark" });
 Jetz.use(session); // Exposes Jetz.$session
 
-// Direct property mutations persist automatically:
-session.theme = "light";
+// Property assignments on the data proxy persist automatically:
+session.dataProxy.theme = "light";
 
 // Explicit key-value methods:
 session.set("user", { id: 1, name: "Alice" });
 session.get("user");      // { id: 1, name: "Alice" }
 session.has("user");      // true
-session.destroy();        // Clear storage and reset defaults
+session.destroy();        // Clear this store's data
 
 // 2. Standalone reactive session proxy
-const localSession = sessionOf({ activeFilter: "all" });
+// The second argument is its sessionStorage key (from 1.5.1); without one,
+// stores share "app_session" and overwrite each other.
+const localSession = sessionOf({ activeFilter: "all" }, "filters");
 localSession.activeFilter = "completed"; // persisted
 ```
 

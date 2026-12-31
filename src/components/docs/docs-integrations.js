@@ -1,7 +1,7 @@
 import { Dispatcher, computed, createList, effect, html, listOf, loop, onMount, range, stateOf } from "../../lib/jetz.js";
 import { JetzSession } from "../../lib/jetz-session.js";
-import { button, css, div, find, h2, inputText, p, span } from "../../lib/jetz-ui.js";
-import { lesson, lessonExample } from "./docs-layout.js";
+import { button, css, div, find, findAll, h2, inputText, p, span } from "../../lib/jetz-ui.js";
+import { codeBlock, lesson, lessonExample } from "./docs-layout.js";
 
 const CARD = css`w-full max-w-sm rounded-xl border border-zinc-700 bg-[#09090b] p-5`;
 const EYEBROW = css`text-xs font-semibold uppercase tracking-wider text-emerald-400`;
@@ -15,6 +15,7 @@ export function DocsIntegrations() {
     const found = stateOf("checking…");
     // look for the element once this page is actually in the document
     onMount(() => { found.value = find("#app") ? "yes" : "no"; });
+    const counted = stateOf("not counted yet");
     const busLog = stateOf("No event dispatched yet.");
     const bus = new Dispatcher((action, payload) => {
         busLog.value = `${action}: ${payload.title}`;
@@ -45,12 +46,12 @@ export function DocsIntegrations() {
                     onclick: () => { session.destroy(); draft.value = ""; },
                 })
             ),
-            "JetzSession reads and saves the draft in sessionStorage. The input is bound to draft, and computed() supplies fallback text when it is empty. effect() saves every change. Click Forget to reset the session and clear the input. Every JetzSession shares one sessionStorage entry, so destroy() resets them all."
+            "JetzSession reads and saves the draft in sessionStorage. The input is bound to draft, and computed() supplies fallback text when it is empty. effect() saves every change. Click Forget to reset the session and clear the input. Stores share one sessionStorage entry unless you give them a key, as in new JetzSession(data, \"cart\")."
         ),
         div(css`mt-8 grid gap-4 md:grid-cols-2`,
             div(css`rounded-xl border border-zinc-800 bg-zinc-900/60 p-5`,
                 h2(css`text-lg font-semibold text-white`, "Share a session store"),
-                p(css`mt-2 text-sm leading-7 text-zinc-400`, "sessionOf() gives you a session-backed store without adding it to the global Jetz object. This is useful when you want to import and share the store directly between files.")
+                p(css`mt-2 text-sm leading-7 text-zinc-400`, "sessionOf(data, key) gives you a session-backed store without adding it to the global Jetz object. Export it from one file and import it where you need it. The key, available from 1.5.1, keeps separate stores apart.")
             ),
             div(css`rounded-xl border border-zinc-800 bg-zinc-900/60 p-5`,
                 h2(css`text-lg font-semibold text-white`, "DOM utilities"),
@@ -86,6 +87,34 @@ export function DocsIntegrations() {
                 p(css`mt-3 text-xs text-zinc-500`, "find('#app') found: ", found)
             ),
             "html() inserts the supplied HTML into the page, so only use markup you trust. onMount() runs once the elements are on the page, which is when find('#app') can look for that id."
+        )),
+        div(css`mt-4`, lessonExample(
+            'import { stateOf } from "@daevsoft/jetz";\n' +
+            'import { button, findAll, p } from "@daevsoft/jetz/ui";\n\n' +
+            'const counted = stateOf("not counted yet");\n\n' +
+            'p(counted);\n' +
+            'button("Count the sidebar links", {\n' +
+            '  onclick: () => counted.value = `${findAll("aside a").length} links`\n' +
+            '});',
+            div(CARD,
+                span(EYEBROW, "findAll()"),
+                p(css`mt-4 text-sm text-zinc-300`, counted),
+                button("Count the sidebar links", {
+                    type: "button",
+                    onclick: () => counted.value = `${findAll("aside a").length} links`,
+                })
+            ),
+            "findAll() returns every element matching a CSS selector, here the links in this page's sidebar. Call it from an event handler or onMount(), once the elements are on the page."
+        )),
+        div(css`mt-4`, codeBlock(
+            'import { addScript } from "@daevsoft/jetz";\n\n' +
+            'addScript("https://cdn.jsdelivr.net/npm/chart.js", {\n' +
+            '  async: true,\n' +
+            '  onload: () => console.log("Chart library loaded"),\n' +
+            '  onerror: () => console.warn("Chart library failed to load")\n' +
+            '});',
+            "javascript", "Example.js", "JAVASCRIPT",
+            "addScript() appends a script element to the page. Each option becomes an attribute, and onload or onerror functions become listeners. On the server it does nothing."
         )),
         div(css`mt-4`, lessonExample(
             'import { Dispatcher, stateOf } from "@daevsoft/jetz";\n' +

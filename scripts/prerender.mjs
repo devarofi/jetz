@@ -1,5 +1,5 @@
-// Writes a static HTML page for every docs route into dist/, from the built
-// dist/index.html. Run after `build`:  pnpm build && pnpm prerender
+// Writes a static HTML page for the home and docs routes into dist/, from the
+// built dist/index.html, which is kept as dist/spa.html for every other route. Run after `build`:  pnpm build && pnpm prerender
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { registerHooks } from 'node:module';
 import path from 'node:path';
@@ -27,9 +27,14 @@ const { routeWeb } = await import('../route/web.js');
 const { Router, group } = await import('../src/lib/jetz-router.js');
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
-const template = await readFile(path.join(dist, 'index.html'), 'utf8');
+// the home page overwrites index.html, so the blank one is kept: it is the
+// fallback for the other routes, and the template when this runs again
+let template = await readFile(path.join(dist, 'index.html'), 'utf8');
+if (template.includes('<div id="app"></div>')) await writeFile(path.join(dist, 'spa.html'), template);
+else template = await readFile(path.join(dist, 'spa.html'), 'utf8');
 const docs = routeWeb.find(entry => entry.kind === 'group' && entry.path === '/docs');
-const urls = docs.routes.map(entry => entry.path === '/' ? '/docs' : `/docs${entry.path}`);
+const home = routeWeb.find(entry => entry.path === '/');
+const urls = ['/', ...docs.routes.map(entry => entry.path === '/' ? '/docs' : `/docs${entry.path}`)];
 
 let failed = 0;
 for (const url of urls) {
@@ -37,7 +42,7 @@ for (const url of urls) {
 		const result = renderToString(App, {
 			url,
 			hydratable: true,
-			router: () => new Router(group('/docs', { routes: docs.routes })),
+			router: () => new Router(home, group('/docs', { routes: docs.routes })),
 			onError(error) { throw error; }
 		});
 		if (result.status !== 200) throw new Error(`status ${result.status}`);
@@ -52,7 +57,7 @@ for (const url of urls) {
 }
 // search engines find the pages through these; both sit next to index.html
 const origin = 'https://jetz.vercel.app';
-const entries = ['/', ...urls].map(url => `  <url><loc>${origin}${url === '/' ? '' : url}</loc></url>`);
+const entries = urls.map(url => `  <url><loc>${origin}${url === '/' ? '' : url}</loc></url>`);
 await writeFile(path.join(dist, 'sitemap.xml'),
 	`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries.join('\n')}\n</urlset>\n`);
 await writeFile(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`);

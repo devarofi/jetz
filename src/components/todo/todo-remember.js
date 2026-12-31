@@ -1,5 +1,5 @@
 import { computed, Jetz, listOf, loop, stateOf } from "@daevsoft/jetz";
-import { button, css, div, h2, inputText, li, p, ul, input, type, inputCheckbox } from "@daevsoft/jetz/ui";
+import { button, css, div, h2, inputText, li, main, p, ul, input, type, inputCheckbox } from "@daevsoft/jetz/ui";
 
 const initialTasks = [
     { id: 201, done: true, title: "Sketch the onboarding flow" },
@@ -9,7 +9,7 @@ const tasks = listOf(...initialTasks).toState().asRemember('tasks');
 
 let nextId = Math.max(202, ...tasks.values.map(task => task.id.value)) + 1;
 
-export const RememberTodo = div(css`preview-card`,
+export const RememberTodo = main(css`preview-card`,
     p(css`preview-eyebrow`, "EDITABLE KEYED ITEMS"),
     h2("A tiny project task list"),
     p("Edit each title in place, then add another task."),

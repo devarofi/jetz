@@ -1,5 +1,5 @@
 import { ifElse, onDestroy, onMount } from "../../lib/jetz.js";
-import { a, button, css, div, footer, header, h1, iframe, img, label, option, p, section, select, span } from "../../lib/jetz-ui.js";
+import { main, a, button, css, div, footer, header, h1, iframe, img, label, option, p, section, select, span } from "../../lib/jetz-ui.js";
 import logoUrl from "../../../public/img/logo/small.png";
 // The preview runs these files directly, so it executes this working tree instead
 // of a published version. They are copied verbatim by the `?url` rule in
@@ -577,7 +577,7 @@ export const Playground = () => {
     return host;
   };
 
-  return div(css`playground-shell`,
+  return main(css`playground-shell`,
     header(css`playground-header`,
       a(css`playground-brand`, { href: "/", "aria-label": "Back to Jetz home" },
         img({ src: logoUrl, alt: "Jetz", class: "playground-logo object-contain" }),

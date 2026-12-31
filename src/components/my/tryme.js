@@ -21,7 +21,8 @@ import {
     option,
     label,
     css,
-    a
+    a,
+    main
 } from "../../lib/jetz-ui.js";
 
 import "../../../public/css/kanban.css";
@@ -448,8 +449,7 @@ export function KanbanPage() {
     // card views from real values.
     refreshBoard();
 
-    return div(
-        div(grid),
+    return main(
         { id: "kanban-page" },
         div(css`kanban-shell`,
             div(css`kanban-topbar`,

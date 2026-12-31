@@ -1,5 +1,5 @@
 
-import { button, div, h2, p, span } from "../../lib/jetz-ui.js";
+import { button, div, h2, main, p, span } from "../../lib/jetz-ui.js";
 import DataGrid, { RestDataSource } from "../../rocket-ui/datagrid.js";
 import { cell } from "../../rocket-ui/rocket-base.js";
 
@@ -100,7 +100,7 @@ const actions = div({ class: 'bar' },
     button({ onclick: () => alert(JSON.stringify(grid.selectedRows().map((r) => r.name))) }, 'Show selected'),
 );
 
-export const SampleGrid = div(
+export const SampleGrid = main(
     h2({}, 'Products'),
     p({}, 'Local JSON data – sort, filter, group, page, select, edit, add, delete. No server involved.'),
     actions,

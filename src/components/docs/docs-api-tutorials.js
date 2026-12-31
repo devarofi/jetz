@@ -327,14 +327,14 @@ export function DocsApiApplication() {
         ),
         tutorial(
             "3. Save browser-session data",
-            "JetzSession stores values in sessionStorage, which lasts for the current browser tab session. sessionOf() creates an object whose properties save automatically when assigned. All sessions share one storage entry, so use a single store per app.",
+            "JetzSession stores values in sessionStorage, which lasts for the current browser tab session. sessionOf() creates an object whose properties save automatically when assigned. Stores share one storage entry unless you pass a key as the second argument (from 1.5.1).",
             'import { Jetz } from "@daevsoft/jetz";\n' +
             'import { JetzSession, sessionOf } from "@daevsoft/jetz/session";\n\n' +
             'const session = new JetzSession({ draft: "" });\n' +
             'session.set("draft", "First version");\n' +
             'const savedDraft = session.get("draft", "");\n' +
             'session.has("draft"); // true\n\n' +
-            '// sessionOf({ density: "comfortable" }) is the property-style alternative\n\n' +
+            '// sessionOf({ density: "comfortable" }, "prefs") is the property-style alternative\n\n' +
             'Jetz.use(session); // available as Jetz.$session\n' +
             '// session.destroy() clears this session data',
             "Use get() with a default to read a value, set() to save it, and has() to check whether it exists. Install a JetzSession with Jetz.use() when the app should share it through Jetz.$session."

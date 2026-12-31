@@ -4,6 +4,8 @@ import { isServer } from './jetz.js';
  * Session-scoped key/value store backed by sessionStorage.
  * Install it with `Jetz.use(session)` to expose it as `$session`,
  * or create a standalone proxy with `sessionOf(data)`.
+ *
+ * Stores share the `app_session` entry unless given a key of their own.
  */
 export class JetzSession {
     session_id = 'app_session';
@@ -39,7 +41,8 @@ export class JetzSession {
         } catch (e) { /* storage unavailable: start from the initial data */ }
         if (oldData) {
             try {
-                this.savedData = JSON.parse(oldData);
+                // stored values win; a default added since then still applies
+                this.savedData = { ...data, ...JSON.parse(oldData) };
             } catch (e) {
                 // corrupted stored session: fall back to initial data
                 this.savedData = data;
@@ -63,7 +66,8 @@ export class JetzSession {
         } catch (e) { /* storage unavailable or full */ }
     }
 
-    constructor(data = {}) {
+    constructor(data = {}, key = 'app_session') {
+        this.session_id = key;
         this.setInitialData(data);
         this.dataProxy = new Proxy(this, {
             get(target, prop) {
@@ -80,6 +84,6 @@ export class JetzSession {
     }
 }
 
-export function sessionOf(data) {
-    return (new JetzSession(data)).dataProxy;
+export function sessionOf(data, key) {
+    return (new JetzSession(data, key)).dataProxy;
 }

@@ -1,5 +1,5 @@
 import { link } from "../../lib/jetz-router.js";
-import { computed, html, ifElse, listOf, loop, stateOf, _else, _if } from "../../lib/jetz.js";
+import { computed, html, ifElse, listOf, loop, stateOf, _else, _if, isServer } from "../../lib/jetz.js";
 import { storedTheme, THEME_DARK, THEME_LIGHT } from "../../theme.js";
 
 import {
@@ -140,7 +140,8 @@ export function Home() {
         requestAnimationFrame(() => awaitReveal(framesLeft - 1));
     };
 
-    requestAnimationFrame(() => awaitReveal(REVEAL_FRAME_BUDGET));
+    // only a browser has something to reveal; the prerender runs this body too
+    if (!isServer) requestAnimationFrame(() => awaitReveal(REVEAL_FRAME_BUDGET));
 
 
     // -------------------------------------------------------------------------

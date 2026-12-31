@@ -47,7 +47,11 @@ const server = http.createServer(async (req, res) => {
 		// a prerendered route is a folder: serve its page, as a static host does
 		if (existsSync(file) && statSync(file).isDirectory()) file = path.join(file, 'index.html');
 		// the router owns the paths: unknown extension-less paths serve index.html
-		if (!existsSync(file) && !path.extname(rel)) file = path.join(dist, 'index.html');
+		if (!existsSync(file) && !path.extname(rel)) {
+			// the same fallback vercel.json uses once the pages are prerendered
+			const blank = path.join(dist, 'spa.html');
+			file = existsSync(blank) ? blank : path.join(dist, 'index.html');
+		}
 		if (!existsSync(file)) { res.statusCode = 404; res.end('not found'); return; }
 		const ext = path.extname(file);
 		res.setHeader('Content-Type', ext === '.js' ? 'text/javascript' : ext === '.css' ? 'text/css' : ext === '.html' ? 'text/html' : 'application/octet-stream');
@@ -108,7 +112,7 @@ const probe = () => page.evaluate(() => {
 		hero: boxOf('#landing-page > header'),
 		productCards: document.querySelectorAll('#product-grid > div').length,
 		landingFooterPosition: styleOf('#landing-page > footer', 'position'),
-		demoFooterHidden: styleOf('#app > main > footer', 'display') === 'none',
+		demoFooterHidden: styleOf('#app > div > footer', 'display') === 'none',
 		welcomePage: document.querySelector('#welcome-page') !== null,
 		welcomeExamples: document.querySelectorAll('.welcome-example-link').length,
 		// the theme is one class on <html>; everything else reads the tokens

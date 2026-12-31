@@ -165,7 +165,7 @@ export function Calculator() {
     const opBtn = `${btnBase} bg-indigo-600 text-white hover:bg-indigo-700 font-bold`;
     const eqBtn = `${btnBase} bg-emerald-600 text-white hover:bg-emerald-700 font-bold`;
 
-    return div({ id: 'calculator-page' },
+    return main({ id: 'calculator-page' },
         css`min-h-screen w-full bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-gray-100 flex flex-col items-center justify-center p-4 sm:p-6`,
 
         // Top Navigation Bar

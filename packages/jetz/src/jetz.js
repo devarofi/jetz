@@ -2469,7 +2469,7 @@ class Jetz {
 		app.install(Jetz);
 	}
 	static get version() {
-		return '1.5.0';
+		return '1.5.1';
 	}
 	/** Clears the target container (string selector or element). */
 	static unmount(target) {
@@ -2871,6 +2871,8 @@ export class ListState extends Array {
 		this.length = values.length;
 	}
 	#commitValues(values) {
+		// a sequence wraps every write, not only push(), so equal values stay apart
+		if (this.uniqueValue) values = values.map(value => this.#fixValue(value));
 		this.values = values;
 		this.#syncArray();
 		this.renderView(true);
@@ -3414,7 +3416,6 @@ export class ListState extends Array {
 			this.#removeView(view[index]);
 			view.splice(index, 1);
 		});
-		this.splice(index, 1);
 		this.#syncArray();
 		if (this._useKeyedReconciliation && this._keyFn) {
 			const removedKey = this._keyFn(removedItem);
@@ -3422,6 +3423,46 @@ export class ListState extends Array {
 		}
 		if (this.isRemember) this.#persistRemembered();
 		if (!this.#bump()) Jetz.triggerByState();
+	}
+	// The native mutators would change only the array indices, leaving `values`,
+	// the page and `size` behind, so each one goes through the list instead.
+	pop() {
+		return this.#takeAt(this.values.length - 1);
+	}
+	shift() {
+		return this.#takeAt(0);
+	}
+	#takeAt(index) {
+		const item = this.values[index];
+		this.removeAt(index);
+		return item;
+	}
+	unshift(...items) {
+		if (items.length > 0) this.splice(0, 0, ...items);
+		return this.values.length;
+	}
+	/** Same arguments and return value as `Array.prototype.splice`. */
+	splice(...args) {
+		if (args.length > 2) args = args.slice(0, 2).concat(args.slice(2).map(item => this.#prepareItem(item)));
+		const values = this.values.slice();
+		const removed = values.splice(...args);
+		if (removed.length > 0 || args.length > 2) this.#commitValues(values);
+		return removed;
+	}
+	reverse() {
+		return this.#commitValues(this.values.slice().reverse());
+	}
+	fill(...args) {
+		// not #prepareItem(): a sequence needs one wrapper per slot, which the commit makes
+		if (this.isRemember && args.length > 0) args[0] = this.#prepareRememberedItem(args[0]);
+		return this.#commitValues(this.values.slice().fill(...args));
+	}
+	copyWithin(...args) {
+		return this.#commitValues(this.values.slice().copyWithin(...args));
+	}
+	#prepareItem(item) {
+		if (this.uniqueValue) item = this.#fixValue(item);
+		return this.isRemember ? this.#prepareRememberedItem(item) : item;
 	}
 	get(index) {
 		if (typeof index == 'number') {
@@ -3477,7 +3518,10 @@ export class ListState extends Array {
 	last() {
 		return this.values[this.values.length - 1];
 	}
+	/** Item count; inside computed() and effect() a change to the list re-runs them. */
 	get size() {
+		// only a tracking reader needs the signal, so a plain list never allocates it
+		if (_trackingEffect) this.version.value;
 		return this.values.length;
 	}
 	assignParent(parent) {

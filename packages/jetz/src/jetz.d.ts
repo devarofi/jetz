@@ -124,7 +124,10 @@ export declare class ListState<T = any, TInput = T> extends Array<T> {
      */
     static fromArray<T = any>(values: T[]): ListState<T>;
 
-    /** Number of items currently in the list. */
+    /**
+     * Number of items currently in the list. Reading it inside a `computed` or
+     * `effect` re-runs that on a change; the native `length` does not.
+     */
     readonly size: number;
 
     /**
