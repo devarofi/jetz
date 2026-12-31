@@ -1920,6 +1920,12 @@ function nextPage() {
                         ),
 
                         compareRow(
+                            'Server rendering',
+                            'One file with ssr: true renders on the server, then hydrates',
+                            'Usually a separate meta-framework and build setup'
+                        ),
+
+                        compareRow(
                             'App features',
                             'Router, route guards, session state and dispatcher included',
                             'Assembled from separate ecosystem packages'

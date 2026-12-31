@@ -1,6 +1,9 @@
 import { Component, Jetz, JetzArgument, JetzElement, renderComponent, stateOf } from "./jetz.js";
 import { Middleware } from "./middleware.js";
 
+/** Returned while a route's load() is still running. */
+const PENDING = Symbol('jetz.pending');
+
 function middlewareList(middlewares) {
 	if (middlewares == null) return [];
 	return Array.isArray(middlewares) ? middlewares.flat(Infinity) : [middlewares];
@@ -41,6 +44,12 @@ export class Router {
 	/** Bound listeners kept as fields so destroy() can detach them from window. */
 	#onNavigateEvent = null;
 	#onHashChange = null;
+	/** Data already loaded for one path: `{ path, data }`. */
+	#preloaded = null;
+	/** Outcome of the last match(), reused by the next resolve() of that URL. */
+	#matched = null;
+	/** Bumped per navigation so a slow load() cannot overwrite a newer page. */
+	#ticket = 0;
 
 	constructor(...route) {
 		// no window or document here: a server builds a router to resolve() a URL
@@ -79,6 +88,7 @@ export class Router {
 	 * navigate events and re-rendering forever.
 	 */
 	destroy() {
+		this.#ticket++;
 		if (this.#navigationObserver && this.#onNavigateEvent) {
 			this.#navigationObserver.removeEventListener('navigate', this.#onNavigateEvent);
 		}
@@ -143,8 +153,10 @@ export class Router {
 			}
 		}
 		this.#redirects = 0;
-		// a denied first page shows nothing, not the text "false"
-		this.#stateTarget = stateOf(defaultPathComponent === false ? '' : defaultPathComponent)
+		// a denied first page shows nothing, not the text "false", and neither
+		// does one still waiting for its data
+		this.#stateTarget = stateOf(defaultPathComponent === false || defaultPathComponent === PENDING
+			? '' : defaultPathComponent)
 	}
 	to(route_name, params) {
 		// An explicit hash target (`to('#/product')`) opts that navigation
@@ -238,6 +250,7 @@ export class Router {
 			: params;
 	}
 	#getPath(routename, params) {
+		this.#ticket++;
 		const match = this.#findRoute(routename);
 		if (match == null) {
 			this.#redirectTo = null;
@@ -248,8 +261,43 @@ export class Router {
 		const resolvedParams = Router.#mergeParams(params, match.pathParams);
 		if (!this.#allows(match.route, resolvedParams)) return false;
 		this.#saveParams(routename, resolvedParams);
-		this.#applyRouteHead(match.route, resolvedParams);
-		return toElement(match.route.component, resolvedParams);
+		if (typeof match.route.load !== 'function') return this.#show(match.route, resolvedParams);
+
+		const preloaded = this.#preloaded;
+		this.#preloaded = null;
+		if (preloaded?.path === routename) {
+			return this.#show(match.route, { ...resolvedParams, data: preloaded.data });
+		}
+		this.#loadThenShow(match.route, resolvedParams);
+		return PENDING;
+	}
+	#show(route, props) {
+		this.#applyRouteHead(route, props);
+		return toElement(route.component, props);
+	}
+	#loadThenShow(route, params) {
+		const ticket = this.#ticket;
+		const url = window.location.pathname + window.location.search;
+		Promise.resolve()
+			.then(() => route.load({ params: params ?? {}, url }))
+			.then(data => {
+				if (ticket !== this.#ticket) return;
+				this.#stateTarget.value = this.#show(route, { ...params, data });
+			})
+			.catch(error => {
+				if (ticket === this.#ticket) Jetz.reportError(error, { source: 'load', path: url });
+			});
+	}
+	/**
+	 * Hands the router data that was already loaded for `url`, so the route's
+	 * load() is skipped the next time it is shown.
+	 */
+	preload(url, data) {
+		this.#preloaded = { path: this.#pathOf(url), data };
+		return this;
+	}
+	#pathOf(url) {
+		return this.#fixRoutename(new URL(url, 'http://localhost').pathname);
 	}
 	#headEntries(route, params) {
 		if (typeof route?.head !== 'function') return [];
@@ -263,25 +311,40 @@ export class Router {
 	 * fragment is ignored: a server never receives it.
 	 */
 	resolve(url) {
-		const routename = this.#fixRoutename(new URL(url, 'http://localhost').pathname);
-		const match = this.#findRoute(routename);
-		const result = { component: null, params: null, head: [], status: 200, redirect: null };
-		let target = match?.route;
+		const { route: target, ...found } = this.#matched?.url === url ? this.#matched : this.match(url);
+		this.#matched = null;
+		const result = { component: null, params: found.params, head: [], status: found.status, redirect: found.redirect };
+		if (target == null || result.status === 403 || result.redirect != null) return result;
+
+		let props = result.params;
+		if (this.#preloaded?.path === this.#pathOf(url)) {
+			props = { ...props, data: this.#preloaded.data };
+			this.#preloaded = null;
+		}
+		result.head = this.#headEntries(target, props);
+		result.component = toElement(target.component, props);
+		return result;
+	}
+	/**
+	 * Which route answers `url`, and whether its middleware lets it through,
+	 * without building the component. A following resolve() of the same URL
+	 * reuses the answer, so middleware runs once.
+	 */
+	match(url) {
+		const match = this.#findRoute(this.#pathOf(url));
+		const result = { url, route: match?.route ?? null, params: null, status: 200, redirect: null };
 		if (match == null) {
 			result.status = 404;
-			target = this.#notFound;
-			if (target == null) return result;
+			result.route = this.#notFound;
 		} else {
 			result.params = Router.#mergeParams(null, match.pathParams);
-			if (!this.#allows(target, result.params)) {
+			if (!this.#allows(match.route, result.params)) {
 				result.redirect = this.#redirectTo;
 				result.status = result.redirect == null ? 403 : 302;
 				this.#redirectTo = null;
-				return result;
 			}
 		}
-		result.head = this.#headEntries(target, result.params);
-		result.component = toElement(target.component, result.params);
+		this.#matched = result;
 		return result;
 	}
 	/** @internal Lets `Jetz.$route.browser()` serve a resolved route on the server. */
@@ -349,6 +412,10 @@ export class Router {
 	#navigate(routename, params) {
 		routename = this.#fixRoutename(routename);
 		let targetComponent = this.#getPath(routename, params);
+		if (targetComponent === PENDING) {
+			this.#redirects = 0;
+			return;
+		}
 		if (this.#redirectTo != null) {
 			const target = this.#takeRedirect();
 			if (target != null) {
@@ -393,7 +460,9 @@ export function route(path, componentOrOptions, middlewares = []) {
 			path,
 			component: componentOrOptions.component,
 			middlewares: componentOrOptions.middlewares ?? [],
-			head: componentOrOptions.head
+			head: componentOrOptions.head,
+			load: componentOrOptions.load,
+			ssr: componentOrOptions.ssr
 		};
 	}
 	return {

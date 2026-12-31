@@ -15,9 +15,11 @@ const modules = {
 	'server': { target: 'server.js' },
 	'jetz-test': { target: 'jetz-test.js' },
 	'jetz-devtools': { target: 'jetz-devtools.js' },
+	'jetz-ssr': { target: 'jetz-ssr.js' },
+	'jetz-ssr-server': { target: 'jetz-ssr-server.js' },
 };
 
-const runtimeFiles = ['jetz.js', 'jetz-ui.js', 'jetz-router.js', 'jetz-session.js', 'middleware.js', 'server.js', 'jetz-test.js', 'jetz-devtools.js'];
+const runtimeFiles = ['jetz.js', 'jetz-ui.js', 'jetz-router.js', 'jetz-session.js', 'middleware.js', 'server.js', 'jetz-test.js', 'jetz-devtools.js', 'jetz-ssr.js', 'jetz-ssr-server.js'];
 
 /** Collects the exported symbol names of a runtime module without executing its DOM code. */
 function collectExports(file) {
@@ -33,7 +35,7 @@ function collectExports(file) {
 			if (/^[A-Za-z_$][\w$]*$/.test(name)) names.add(name);
 		}
 	}
-	const hasDefault = /export\s+default\s+/m.test(source);
+	const hasDefault = /^export\s+default\s+/m.test(source);
 	return { names: [...names].sort(), hasDefault };
 }
 

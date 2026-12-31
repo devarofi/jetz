@@ -377,6 +377,11 @@ assert('/docs api-reference repaints cards in dark mode', await page.evaluate(()
 // and the api-reference page is already dark here, so keep it that way.
 assert('/docs api-reference keeps the dark theme for the next flow', await page.evaluate(() => document.documentElement.classList.contains('jetz-theme-dark')), true);
 await page.evaluate(() => localStorage.removeItem('app-remember-state'));
+await page.$eval('.jetz-docs-sidebar', el => { el.scrollTop = 150; el.dispatchEvent(new Event('scroll')); });
+await page.$eval('.jetz-docs-sidebar a[href="/docs/lifecycle"]', el => el.click());
+await page.waitForFunction(() => location.pathname === '/docs/lifecycle');
+await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+assert('/docs sidebar keeps its scroll position across pages', await page.$eval('.jetz-docs-sidebar', el => el.scrollTop), 150);
 await page.click('.jetz-docs-home-link');
 await page.waitForFunction(() => location.pathname === '/');
 assert('/docs Home link navigates back to home', new URL(page.url()).pathname, '/');
@@ -392,7 +397,7 @@ await page.evaluate(() => localStorage.removeItem('app-remember-state'));
 
 // --- the comparison section answers "why another framework?" -----------------
 section('/: comparison section');
-assert('/ home compares six framework concerns', await page.$$eval('#special .jetz-compare-row:not(.jetz-compare-head)', rows => rows.length), 6);
+assert('/ home compares seven framework concerns', await page.$$eval('#special .jetz-compare-row:not(.jetz-compare-head)', rows => rows.length), 7);
 assertTrue('/ home names Jetz and the alternatives', (await page.$eval('.jetz-compare-head', el => el.textContent)).includes('Jetz'));
 assert('/ home shows both the fit and the trade-off cards', await page.$$eval('#special .jetz-fit-card', cards => cards.length), 2);
 assertTrue('/ home keeps the comparison anchored on the page', await page.$eval('#special', el => el.classList.contains('jetz-section')));

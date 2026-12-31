@@ -169,27 +169,21 @@
     font-weight: 500;
     line-height: 20px;
     white-space: normal;
-    transition: background-color 0.2s ease, color 0.2s ease, padding-left 0.2s ease;
+    transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 #jetz-docs .jetz-docs-sidebar a:hover {
     background: var(--docs-subtle) !important;
     color: var(--docs-ink) !important;
-    padding-left: 16px;
 }
 
 #jetz-docs .jetz-docs-sidebar a[aria-current="page"] {
     background: var(--docs-accent-soft);
     color: var(--docs-accent) !important;
     font-weight: 700;
-    animation: docs-active-pill 0.3s ease both;
 }
 
-#jetz-docs .jetz-docs-sidebar a[aria-current="page"]:hover {
-    padding-left: 12px;
-}
-
-/* Animated accent bar on the selected menu. */
+/* Accent bar on the selected menu. */
 #jetz-docs .jetz-docs-sidebar a[aria-current="page"]::before {
     content: "";
     position: absolute;
@@ -199,27 +193,6 @@
     width: 3px;
     border-radius: 3px;
     background: var(--docs-accent);
-    animation: docs-active-bar 0.28s ease both;
-}
-
-@keyframes docs-active-pill {
-    from {
-        background: var(--docs-surface) !important;
-    }
-    to {
-        background: var(--docs-accent-soft);
-    }
-}
-
-@keyframes docs-active-bar {
-    from {
-        opacity: 0;
-        transform: scaleY(0.4);
-    }
-    to {
-        opacity: 1;
-        transform: scaleY(1);
-    }
 }
 
 /* Smooth expand/collapse where the engine supports it. */
@@ -230,48 +203,29 @@
     }
 }
 
-/* Staggered entrance whenever a group is opened. */
-#jetz-docs .jetz-docs-nav-group[open] li {
-    animation: docs-nav-in 0.32s ease both;
+/* A new page fades in. The menus stay still, so the eye has one thing to follow. */
+#jetz-docs main > article,
+#jetz-docs .jetz-docs-menu[open] > .jetz-docs-menu-panel {
+    animation: docs-fade-in 0.18s ease-out;
 }
 
-#jetz-docs .jetz-docs-nav-group[open] li:nth-child(2) {
-    animation-delay: 0.04s;
-}
-
-#jetz-docs .jetz-docs-nav-group[open] li:nth-child(3) {
-    animation-delay: 0.08s;
-}
-
-#jetz-docs .jetz-docs-nav-group[open] li:nth-child(4) {
-    animation-delay: 0.12s;
-}
-
-#jetz-docs .jetz-docs-nav-group[open] li:nth-child(n+5) {
-    animation-delay: 0.16s;
-}
-
-@keyframes docs-nav-in {
+@keyframes docs-fade-in {
     from {
-        opacity: 0;
-        transform: translateX(-6px);
-    }
-    to {
-        opacity: 1;
-        transform: translateX(0);
+        opacity: 0.2;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #jetz-docs .jetz-docs-nav-group[open] li,
-    #jetz-docs .jetz-docs-sidebar a[aria-current="page"]::before {
+    #jetz-docs main > article,
+    #jetz-docs .jetz-docs-menu[open] > .jetz-docs-menu-panel {
         animation: none;
     }
 
-    #jetz-docs .jetz-docs-sidebar a,
-    #jetz-docs .jetz-docs-nav-group > summary,
-    #jetz-docs .jetz-docs-nav-group > summary::after {
-        transition: none;
+    #jetz-docs *,
+    #jetz-docs *::before,
+    #jetz-docs *::after,
+    #jetz-docs .jetz-docs-nav-group::details-content {
+        transition: none !important;
     }
 }
 
@@ -659,4 +613,85 @@ html.jetz-theme-dark #jetz-docs {
 
 #jetz-docs .jetz-docs-ref-item[open] .jetz-docs-ref-toggle::before {
     content: "▾ ";
+}
+
+/* Phone menu: the sidebar's groups behind a single button. */
+#jetz-docs .jetz-docs-menu > summary {
+    display: flex;
+    min-height: 48px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 14px;
+    border: 1px solid var(--docs-line);
+    border-radius: 8px;
+    list-style: none;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+#jetz-docs .jetz-docs-menu > summary::-webkit-details-marker {
+    display: none;
+}
+
+#jetz-docs .jetz-docs-menu-label {
+    color: var(--docs-ink);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+#jetz-docs .jetz-docs-menu-current {
+    overflow: hidden;
+    color: var(--docs-accent);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#jetz-docs .jetz-docs-menu-panel {
+    max-height: calc(100vh - 130px);
+    max-height: calc(100dvh - 130px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 8px 0;
+}
+
+#jetz-docs .jetz-docs-menu ul {
+    margin-block: 0;
+    list-style: none;
+}
+
+#jetz-docs .jetz-docs-menu .jetz-docs-nav-group > summary,
+#jetz-docs .jetz-docs-menu a {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+}
+
+#jetz-docs .jetz-docs-menu a {
+    justify-content: flex-start;
+    font-size: 14px;
+}
+
+#jetz-docs .jetz-docs-menu a[aria-current="page"] {
+    background: var(--docs-accent-soft);
+    color: var(--docs-accent) !important;
+    font-weight: 700;
+}
+
+/* Touch targets of at least 44px, and more code per line. */
+@media (max-width: 767px) {
+    #jetz-docs > header a,
+    #jetz-docs > header .jetz-docs-theme-toggle {
+        display: inline-flex;
+        min-width: 44px;
+        min-height: 44px;
+        align-items: center;
+        justify-content: center;
+    }
+
+    #jetz-docs .jetz-docs-code pre {
+        padding: 14px;
+        font-size: 12px;
+    }
 }

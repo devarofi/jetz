@@ -1,0 +1,19 @@
+{
+  "name": "jetz-ssr-manual",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild client.js --bundle --format=esm --outfile=public/client.js",
+    "start": "npm run build && node server.js"
+  },
+  "dependencies": {
+    "@daevsoft/jetz": "^1.5.0",
+    "jsdom": "^30.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  },
+  "engines": {
+    "node": ">=22.15"
+  }
+}

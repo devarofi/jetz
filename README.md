@@ -185,7 +185,7 @@ No build step required to parse custom syntax. That is valid, executable JavaScr
 | **Dispatcher** | `Dispatcher` | Flux-like action dispatching for clean architecture. |
 | **DOM Utilities** | `find`, `findAll`, `.attr()`, `.addClass()`, ... | Fluent helper methods on mounted elements. |
 | **Safe Navigation** | `Jetz.allowUnsafeUrls` | `javascript:` / `vbscript:` / `data:text/html` URLs are blocked in `href`, `src`, `action`, … |
-| **Server Rendering** | `renderToString`, `Jetz.hydrate` | Send HTML from the server or a build step, then take it over in the browser. |
+| **Server Rendering** | `defineApp({ ssr: true })`, `renderToString`, `Jetz.hydrate` | Send HTML from the server or a build step, then take it over in the browser. |
 | **Error Boundaries** | `errorBoundary(component, fallback)` | Show a fallback where a component fails to render, and keep the rest of the page. |
 | **Error Reporting** | `Jetz.errorHandler`, `Jetz.reportError()` | One sink for errors raised by later updates and by error boundaries. |
 
@@ -1941,6 +1941,19 @@ router.to("#/product"); // URL becomes /#/product, pathname stays /
 
 Loading or typing `index.html#/product` (or `#/product/42` for dynamic segments) boots straight into that route, hash back/forward works through the same `hashchange` listener, and `router.to()` output keeps whichever addressing the navigation used. Plain in-page anchors (`#section`) are never treated as routes — they fall through to the pathname route.
 
+#### Loading page data
+
+A route may declare `load`. The router calls it before showing the page, and the component and `head()` receive the result as `data`. With [`defineApp`](#server-side-rendering--hydration) the same function also runs on the server.
+
+```js
+route('product/:id', {
+    component: ({ id, data }) => h1(data.name),
+    load: ({ params, url }) => fetch('/api/products/' + params.id).then(r => r.json())
+});
+```
+
+> `load` and `defineApp` need a Jetz release newer than 1.5.1.
+
 #### Link Helpers
 
 * `asLink("/path", params)`: Event modifier to navigate to a route on click.
@@ -2483,6 +2496,58 @@ Render the same components to HTML on the server, then let the browser take over
 
 > Server rendering needs Jetz 1.5.0 or newer.
 
+#### Quick way: one file with `ssr: true`
+
+```js
+// app.js, used by both the server and the browser
+import { div, h1 } from '@daevsoft/jetz/ui';
+import { route } from '@daevsoft/jetz/router';
+import { defineApp } from '@daevsoft/jetz/ssr';
+
+export default defineApp({
+    ssr: true,
+    routes: [
+        route('/', () => h1('Home')),
+        route('product/:id', {
+            component: ({ id, data }) => div(h1(data.name)),
+            load: ({ params }) => fetch('https://api.example.com/products/' + params.id).then(r => r.json())
+        })
+    ]
+});
+```
+
+```bash
+npm install @daevsoft/jetz jsdom
+npx jetz-ssr app.js --port 3000
+```
+
+This needs a Jetz release newer than 1.5.1. No bundler is needed: the browser loads your modules directly. Set `"type": "module"` in `package.json`.
+
+Optional settings for the page, all on `defineApp`:
+
+```js
+export default defineApp({
+    ssr: true,
+    title: 'My shop',          // pages whose route sets no title
+    icon: '/icon.png',         // from public/
+    meta: { description: 'Fresh fruit', 'og:title': 'My shop' },
+    lang: 'id',                // default: 'en'
+    routes
+});
+```
+
+These four build the default page; with your own `template`, write them there.
+
+- `load()` runs on the server for the first page and in the browser on navigation. It is sent to the browser, so keep secrets and database queries behind an API.
+- A route with `ssr: false` is rendered in the browser only.
+- Routes, middleware and `group()` work as usual. Pass `shell: App` to keep your own frame, and `notFound` for unknown paths.
+- On a route with `load`, a path parameter named `data` is replaced by the loaded data.
+- Hash URLs (`#/…`) are not rendered on the server, and there is no hot reload.
+- The browser gets the files `app.js` imports by relative path, plus `public/`. Other npm packages, CSS imports and TypeScript need your own bundler; the manual steps below cover that.
+- `createHandler()` from `@daevsoft/jetz/ssr/server` plugs the same rendering into your own Node server.
+
+The manual setup gives you full control:
+
 #### 1. Install
 
 The server needs a DOM, which comes from `jsdom` (an optional peer dependency). This tutorial bundles the client with `esbuild`.
@@ -2834,6 +2899,7 @@ Jetz.mount(CalculatorApp, "#app");
 * [`Jetz.mount(App, container)`](#quick-start): Mount application to DOM.
 * [`errorBoundary(component, fallback)`](#error-handling--diagnostics): Show a fallback where rendering fails.
 * [`Jetz.hydrate(App, container)`](#server-side-rendering--hydration): Take over server-rendered HTML.
+* [`defineApp`, `serve`, `createHandler`](#server-side-rendering--hydration): One-file server rendering, from `@daevsoft/jetz/ssr` and `@daevsoft/jetz/ssr/server`.
 * [`renderToString`, `renderDocument`, `serialize`](#server-side-rendering--hydration): Server rendering, from `@daevsoft/jetz/server`.
 * [`isServer`, `clientOnly`](#browser-only-code): Separate browser-only code.
 * [`Jetz.unmount(container)`](#12-dom-utilities--helper-methods): Cleanly teardown mounted elements.

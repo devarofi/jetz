@@ -1,5 +1,5 @@
 import { link } from "../../lib/jetz-router.js";
-import { html, ifElse } from "../../lib/jetz.js";
+import { html, ifElse, isServer } from "../../lib/jetz.js";
 import logoUrl from "../../../public/img/logo/small.png";
 import { storedTheme, THEME_DARK, THEME_LIGHT } from "../../theme.js";
 import hljs from "highlight.js/lib/common";
@@ -74,10 +74,10 @@ function docsLink(path, label, activePath) {
     return link(path, element);
 }
 
-function sidebarGroup(title, items, activePath) {
+function sidebarGroup(title, items, activePath, open = true) {
     return details({
-        // Expanded by default: every section is visible on first paint.
-        open: true,
+        // the attribute has to be absent, not false, for a closed group
+        ...(open && { open: true }),
         class: "jetz-docs-nav-group mb-2",
     },
         summary(css`mb-1 cursor-pointer list-none rounded-lg px-3 py-2 text-[10px] font-bold uppercase tracking-[0.16em] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400`,
@@ -85,6 +85,23 @@ function sidebarGroup(title, items, activePath) {
         ),
         ul(css`space-y-1 border-l border-zinc-800 ml-3 pl-2`,
             ...items.map(item => li(docsLink(item.path, item.label, activePath)))
+        )
+    );
+}
+
+/** Phones get the same groups behind one button that names the current page. */
+function mobileMenu(activePath) {
+    const current = DOC_PAGES.flatMap(section => section.items).find(item => item.path === activePath);
+    return nav({ "aria-label": "Documentation" }, css`jetz-docs-mobile-nav -mx-5 border-b border-zinc-800 px-5 py-2 md:hidden`,
+        details({ class: "jetz-docs-menu" },
+            summary(
+                span(css`jetz-docs-menu-label`, "☰ Menu"),
+                span(css`jetz-docs-menu-current`, current?.label ?? "Documentation")
+            ),
+            div(css`jetz-docs-menu-panel`,
+                ...DOC_PAGES.map(section => sidebarGroup(section.group, section.items, activePath,
+                    section.items.some(item => item.path === activePath)))
+            )
         )
     );
 }
@@ -172,6 +189,32 @@ function lessonContent(title, explanation, content) {
     ];
 }
 
+// every page builds its own sidebar, so where the reader had scrolled it to is
+// kept here and put back before the next paint
+let sidebarScroll = 0;
+
+function docsSidebar(activePath) {
+    const sidebar = aside(css`jetz-docs-sidebar sticky top-16 hidden h-[calc(100vh-4rem)] w-60 shrink-0 overflow-y-auto border-r border-zinc-800 px-4 py-7 md:block lg:w-64`,
+        { onscroll(event) { sidebarScroll = event.target.scrollTop; } },
+        ...DOC_PAGES.map(section => sidebarGroup(section.group, section.items, activePath))
+    );
+    if (!isServer && typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => {
+            const node = sidebar.getElement();
+            if (!node?.isConnected) return;
+            node.scrollTop = sidebarScroll;
+            // arriving from the pager or a link, the current page may be out of sight
+            const current = node.querySelector('[aria-current="page"]');
+            if (current == null) return;
+            const box = node.getBoundingClientRect();
+            const item = current.getBoundingClientRect();
+            if (item.top < box.top) node.scrollTop -= box.top - item.top + 16;
+            else if (item.bottom > box.bottom) node.scrollTop += item.bottom - box.bottom + 16;
+        });
+    }
+    return sidebar;
+}
+
 export function docsLayout(activePath, content) {
     return div({ id: "jetz-docs" }, css`min-h-screen bg-[#09090b] text-zinc-200`,
         header(css`jetz-docs-topbar sticky top-0 z-30 h-16 border-b border-zinc-800 bg-[#09090b]/95 backdrop-blur`,
@@ -218,15 +261,9 @@ export function docsLayout(activePath, content) {
             )
         ),
         div(css`mx-auto flex max-w-[1600px]`,
-            aside(css`jetz-docs-sidebar sticky top-16 hidden h-[calc(100vh-4rem)] w-60 shrink-0 overflow-y-auto border-r border-zinc-800 px-4 py-7 md:block lg:w-64`,
-                ...DOC_PAGES.map(section => sidebarGroup(section.group, section.items, activePath))
-            ),
+            docsSidebar(activePath),
             main(css`min-w-0 flex-1 px-5 pb-20 sm:px-8 lg:px-12`,
-                nav(css`-mx-5 flex gap-2 overflow-x-auto border-b border-zinc-800 px-5 py-3 md:hidden`,
-                    ...DOC_PAGES.flatMap(section => section.items.map(item =>
-                        docsLink(item.path, item.label, activePath)
-                    ))
-                ),
+                mobileMenu(activePath),
                 content
             )
         )

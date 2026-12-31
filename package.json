@@ -46,6 +46,14 @@
       "import": "./src/lib/server.js",
       "require": "./src/lib/server.js"
     },
+    "./ssr": {
+      "types": "./packages/jetz/src/jetz-ssr.d.ts",
+      "import": "./src/lib/jetz-ssr.js"
+    },
+    "./ssr/server": {
+      "types": "./packages/jetz/src/jetz-ssr-server.d.ts",
+      "import": "./src/lib/jetz-ssr-server.js"
+    },
     "./devtools": {
       "types": "./packages/jetz/src/jetz-devtools.d.ts",
       "import": "./src/lib/jetz-devtools.js",
@@ -53,9 +61,13 @@
     }
   },
   
+  "bin": {
+    "jetz-ssr": "./packages/jetz/src/jetz-ssr-cli.js"
+  },
   "scripts": {
-    "start": "rspack serve",
-    "build": "rspack build --mode production",
+    "scaffolds": "node scripts/scaffolds.mjs",
+    "start": "node scripts/scaffolds.mjs && rspack serve",
+    "build": "node scripts/scaffolds.mjs && rspack build --mode production",
     "prerender": "node scripts/prerender.mjs",
     "watch": "rspack build --watch --mode development",
     "test": "pnpm test:unit && pnpm test:smoke && pnpm test:pages",

@@ -10,7 +10,13 @@ export interface RouteDefinition {
     component: any;
     middlewares?: RouteMiddlewareOption;
     head?: (params?: Record<string, any> | null) => RouteHeadContent;
+    /** Fetches the page's data; the component and head() receive it as `data`. */
+    load?: RouteLoad;
+    /** Overrides the app-wide `ssr` of `defineApp()`. */
+    ssr?: boolean;
 }
+
+export type RouteLoad = (context: { params: Record<string, any>; url: string }) => unknown;
 
 export interface RouteGroup {
     kind: 'group';
@@ -29,6 +35,16 @@ export interface RouteOptions {
     component: any;
     middlewares?: RouteMiddlewareOption;
     head?: (params?: Record<string, any> | null) => RouteHeadContent;
+    load?: RouteLoad;
+    ssr?: boolean;
+}
+
+export interface RouteMatch {
+    url: string;
+    route: RouteDefinition | null;
+    params: RouteParams | null;
+    status: 200 | 302 | 403 | 404;
+    redirect: string | null;
 }
 
 export interface RouteResolution {
@@ -70,6 +86,12 @@ export declare class Router {
      * rendering. Middleware runs, so call it once per request.
      */
     resolve(url: string): RouteResolution;
+
+    /** Like `resolve()`, without building the component. */
+    match(url: string): RouteMatch;
+
+    /** Supplies data already loaded for `url`, so its `load()` is skipped once. */
+    preload(url: string, data: unknown): this;
 
     /** @internal Lets `browser()` serve a resolved route on the server. */
     installStatic(resolution: RouteResolution): this;

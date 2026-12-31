@@ -46,6 +46,14 @@
       "types": "./src/server.d.ts",
       "import": "./src/server.js"
     },
+    "./ssr": {
+      "types": "./src/jetz-ssr.d.ts",
+      "import": "./src/jetz-ssr.js"
+    },
+    "./ssr/server": {
+      "types": "./src/jetz-ssr-server.d.ts",
+      "import": "./src/jetz-ssr-server.js"
+    },
     "./devtools": {
       "types": "./src/jetz-devtools.d.ts",
       "import": "./src/jetz-devtools.js"
@@ -54,6 +62,9 @@
       "types": "./src/jetz-test.d.ts",
       "import": "./src/jetz-test.js"
     }
+  },
+  "bin": {
+    "jetz-ssr": "./src/jetz-ssr-cli.js"
   },
   "files": [
     "src",

@@ -9,6 +9,8 @@ import * as middleware from '../src/lib/middleware.js';
 import * as server from '../src/lib/server.js';
 import * as devtools from '../src/lib/jetz-devtools.js';
 import * as jtest from '../src/lib/jetz-test.js';
+import * as ssr from '../src/lib/jetz-ssr.js';
+import * as ssrServer from '../src/lib/jetz-ssr-server.js';
 import { routeWeb } from '../route/web.js';
 import { Router, group } from '../src/lib/jetz-router.js';
 import { App } from '../src/components/App.js';
@@ -17,13 +19,15 @@ import { App } from '../src/components/App.js';
 const AsyncFunction = (async () => {}).constructor;
 const parse = source => new AsyncFunction(source
 	.replace(/^\s*import\s[^'"]*?from\s*[^\n]+$/gm, '')
+	.replace(/^export default /gm, 'return ')
 	.replace(/^export\s+/gm, '')
 	.replace(/\bawait import\(/g, 'await load('));
 
 const modules = {
 	'@daevsoft/jetz': core, '@daevsoft/jetz/ui': ui, '@daevsoft/jetz/router': router,
 	'@daevsoft/jetz/session': session, '@daevsoft/jetz/middleware': middleware,
-	'@daevsoft/jetz/server': server, '@daevsoft/jetz/devtools': devtools, '@daevsoft/jetz/test': jtest
+	'@daevsoft/jetz/server': server, '@daevsoft/jetz/devtools': devtools, '@daevsoft/jetz/test': jtest,
+	'@daevsoft/jetz/ssr': ssr, '@daevsoft/jetz/ssr/server': ssrServer
 };
 const docs = routeWeb.find(entry => entry.kind === 'group' && entry.path === '/docs');
 const urls = docs.routes.map(entry => entry.path === '/' ? '/docs' : `/docs${entry.path}`);

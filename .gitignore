@@ -5,3 +5,7 @@ test/smoke/out
 .vitest
 
 benchmark/results/
+
+# written by scripts/scaffolds.mjs, or by running a scaffold in place
+public/downloads/
+scaffolds/*/public/client.js
