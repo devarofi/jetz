@@ -84,9 +84,53 @@ function defaultTemplate(entryUrl, { target, title, icon, meta = {}, lang = 'en'
 		+ `<script type="module" src="${entryUrl}"></script></body></html>`;
 }
 
-async function pageFor(app, url, template) {
+function parseCookies(header = '') {
+	const cookies = Object.create(null);
+	for (const part of header.split(';')) {
+		const at = part.indexOf('=');
+		if (at < 1) continue;
+		const name = part.slice(0, at).trim();
+		const value = part.slice(at + 1).trim().replace(/^"(.*)"$/, '$1');
+		if (name in cookies) continue;
+		try {
+			cookies[name] = decodeURIComponent(value);
+		} catch {
+			cookies[name] = value;
+		}
+	}
+	return cookies;
+}
+
+/**
+ * The address this server answers on. Never taken from the Host header, which a
+ * visitor can set to have their request, cookie included, sent elsewhere.
+ */
+function ownOrigin(socket) {
+	if (!socket?.localPort) return null;
+	const address = socket.localAddress.replace(/^::ffff:/, '');
+	const host = address.includes(':') ? `[${address}]` : address;
+	return `${socket.encrypted ? 'https' : 'http'}://${host}:${socket.localPort}`;
+}
+
+/**
+ * fetch() for load(): relative addresses reach this app, and the visitor's
+ * cookie goes there and nowhere else.
+ */
+function serverFetch(origin, cookie) {
+	return (input, init) => {
+		const request = input instanceof Request
+			? new Request(input, init)
+			: new Request(new URL(input, origin ?? undefined), init);
+		if (cookie && new URL(request.url).origin === origin && !request.headers.has('cookie')) {
+			request.headers.set('cookie', cookie);
+		}
+		return fetch(request);
+	};
+}
+
+async function pageFor(app, url, template, { request, fetch: fetchWithCookie }) {
 	const router = app.createRouter();
-	const found = router.match(url);
+	const found = router.match(url, { request });
 	if (found.redirect != null) return { status: 302, location: found.redirect };
 
 	const ssr = found.route?.ssr ?? app.ssr;
@@ -94,7 +138,9 @@ async function pageFor(app, url, template) {
 
 	const payload = { url };
 	if (found.status === 200 && typeof found.route.load === 'function') {
-		payload.data = await found.route.load({ params: found.params ?? {}, url });
+		payload.data = await found.route.load({
+			params: found.params ?? {}, url, request, fetch: fetchWithCookie
+		});
 		router.preload(url, payload.data);
 	}
 	const result = renderToString(app.shell, { url, router: () => router, hydratable: true });
@@ -110,10 +156,13 @@ async function pageFor(app, url, template) {
  * @param {object} options
  * @param {string} options.entry path of the file whose default export is the app
  * @param {string} [options.publicDir] static files, `public` beside the entry by default
+ * @param {string} [options.origin] where load() sends relative requests and the
+ *   visitor's cookie; this server's own address by default
  * @param {string} [options.template] your own HTML document, with the app's target element
  * @param {(error: unknown) => void} [options.onError]
  */
-export async function createHandler({ entry, publicDir, template, onError = console.error }) {
+export async function createHandler({ entry, publicDir, template, origin, onError = console.error }) {
+	const fixedOrigin = origin ? new URL(origin).origin : null;
 	const file = path.resolve(entry);
 	installDom();
 	const app = (await import(pathToFileURL(file))).default;
@@ -127,8 +176,10 @@ export async function createHandler({ entry, publicDir, template, onError = cons
 	const assets = path.resolve(publicDir ?? path.join(path.dirname(file), 'public'));
 	const page = template ?? defaultTemplate(toUrl(root, file), app);
 
-	const send = (response, status, type, body) => {
-		response.writeHead(status, { 'content-type': `${type}; charset=utf-8`, 'x-content-type-options': 'nosniff' });
+	const send = (response, status, type, body, headers) => {
+		response.writeHead(status, {
+			'content-type': `${type}; charset=utf-8`, 'x-content-type-options': 'nosniff', ...headers
+		});
 		response.end(body);
 	};
 
@@ -153,12 +204,18 @@ export async function createHandler({ entry, publicDir, template, onError = cons
 			if (pathname.startsWith('/_jetz/') || path.extname(pathname) in TYPES) {
 				return send(response, 404, 'text/plain', 'Not found');
 			}
-			const result = await pageFor(app, address, page);
+			const headers = request.headers ?? {};
+			const result = await pageFor(app, address, page, {
+				request: { headers, cookies: parseCookies(headers.cookie) },
+				fetch: serverFetch(fixedOrigin ?? ownOrigin(request.socket), headers.cookie)
+			});
 			if (result.location != null) {
 				response.writeHead(result.status, { location: result.location });
 				return response.end();
 			}
-			send(response, result.status, 'text/html', result.body);
+			// a page made for one visitor must not be cached for the next
+			send(response, result.status, 'text/html', result.body,
+				headers.cookie ? { 'cache-control': 'private, no-store' } : undefined);
 		} catch (error) {
 			onError(error);
 			if (!response.headersSent) send(response, 500, 'text/plain', 'Something went wrong');

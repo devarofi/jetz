@@ -46,6 +46,8 @@ export class Router {
 	#onHashChange = null;
 	/** Data already loaded for one path: `{ path, data }`. */
 	#preloaded = null;
+	/** The server request being matched, shown to middleware. */
+	#request = null;
 	/** Outcome of the last match(), reused by the next resolve() of that URL. */
 	#matched = null;
 	/** Bumped per navigation so a slow load() cannot overwrite a newer page. */
@@ -279,7 +281,11 @@ export class Router {
 		const ticket = this.#ticket;
 		const url = window.location.pathname + window.location.search;
 		Promise.resolve()
-			.then(() => route.load({ params: params ?? {}, url }))
+			.then(() => route.load({
+				params: params ?? {}, url, request: null,
+				// the same call works on the server, where it carries the cookie
+				fetch: (input, init) => globalThis.fetch(input, init)
+			}))
 			.then(data => {
 				if (ticket !== this.#ticket) return;
 				this.#stateTarget.value = this.#show(route, { ...params, data });
@@ -330,7 +336,7 @@ export class Router {
 	 * without building the component. A following resolve() of the same URL
 	 * reuses the answer, so middleware runs once.
 	 */
-	match(url) {
+	match(url, { request = null } = {}) {
 		const match = this.#findRoute(this.#pathOf(url));
 		const result = { url, route: match?.route ?? null, params: null, status: 200, redirect: null };
 		if (match == null) {
@@ -338,7 +344,14 @@ export class Router {
 			result.route = this.#notFound;
 		} else {
 			result.params = Router.#mergeParams(null, match.pathParams);
-			if (!this.#allows(match.route, result.params)) {
+			this.#request = request;
+			let allowed;
+			try {
+				allowed = this.#allows(match.route, result.params);
+			} finally {
+				this.#request = null;
+			}
+			if (!allowed) {
 				result.redirect = this.#redirectTo;
 				result.status = result.redirect == null ? 403 : 302;
 				this.#redirectTo = null;
@@ -398,9 +411,12 @@ export class Router {
 			const instance = isClass ? new middleware() : (middleware instanceof Middleware ? middleware : null);
 			if (instance == null) continue;
 			instance.redirectTo = null;
+			instance.request = this.#request;
 			_next = instance.next(params, function () {
 				return true;
 			});
+			// an instance may be shared by every request: do not let it keep this one
+			instance.request = null;
 			// stop at the first middleware that denies navigation
 			if (_next !== true) {
 				this.#redirectTo = instance.redirectTo;

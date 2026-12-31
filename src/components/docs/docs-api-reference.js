@@ -145,7 +145,7 @@ const SECTIONS = [
                 "import { defineApp } from \"@daevsoft/jetz/ssr\";\n\nexport default defineApp({ ssr: true, routes });"],
             ["serve(options) / createHandler(options)", "Run a defineApp() file on a Node server. The jetz-ssr command calls serve().",
                 "import { serve } from \"@daevsoft/jetz/ssr/server\";\n\nawait serve({ entry: \"app.js\", port: 3000 });"],
-            ["route(path, { load, ssr })", "load() fetches a page's data, ssr overrides the app setting.",
+            ["route(path, { load, ssr })", "load({ params, url, fetch, request }) fetches a page's data; its fetch forwards the cookie on the server (1.7.0). ssr overrides the app setting.",
                 "route(\"product/:id\", {\n  component: ({ data }) => h1(data.name),\n  load: ({ params }) => api.product(params.id)\n});"],
             ["router.match(url) / router.preload(url, data)", "Find a route without rendering it, and supply data already loaded.",
                 "const found = router.match(\"/product/1\");\nrouter.preload(\"/product/1\", { name: \"Apple\" });"],

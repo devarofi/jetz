@@ -1,5 +1,5 @@
 import { JetzElement, State } from './jetz.js';
-import { Middleware } from './middleware.js';
+import { Middleware, RouteRequest } from './middleware.js';
 
 export type RouteMiddleware = typeof Middleware | Middleware;
 export type RouteMiddlewareOption = RouteMiddleware | RouteMiddleware[];
@@ -16,7 +16,14 @@ export interface RouteDefinition {
     ssr?: boolean;
 }
 
-export type RouteLoad = (context: { params: Record<string, any>; url: string }) => unknown;
+export type RouteLoad = (context: {
+    params: Record<string, any>;
+    url: string;
+    /** Use for your own API: on the server it forwards the visitor's cookie. */
+    fetch: typeof globalThis.fetch;
+    /** `null` in the browser. */
+    request: RouteRequest | null;
+}) => unknown;
 
 export interface RouteGroup {
     kind: 'group';
@@ -88,7 +95,7 @@ export declare class Router {
     resolve(url: string): RouteResolution;
 
     /** Like `resolve()`, without building the component. */
-    match(url: string): RouteMatch;
+    match(url: string, options?: { request?: RouteRequest | null }): RouteMatch;
 
     /** Supplies data already loaded for `url`, so its `load()` is skipped once. */
     preload(url: string, data: unknown): this;

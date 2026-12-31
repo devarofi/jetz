@@ -1,3 +1,9 @@
+/** The visitor's request, while a server renders. */
+export interface RouteRequest {
+    headers: Record<string, string | string[] | undefined>;
+    cookies: Record<string, string | undefined>;
+}
+
 /**
  * Base class for route navigation middlewares in Jetz.
  * Override `next(data, _continue)` and return `true` to allow navigation,
@@ -9,6 +15,9 @@ export declare class Middleware {
 
     /** Path requested by the last redirect(). */
     redirectTo: string | null;
+
+    /** Set while a server renders; `null` in the browser. */
+    request: RouteRequest | null;
 
     /** Blocks navigation and sends the router to another path. */
     redirect(path: string): false;

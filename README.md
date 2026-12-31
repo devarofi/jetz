@@ -5,7 +5,7 @@
 
   <p>
     <a href="https://github.com/devarofi/jetz/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-ISC-blue.svg" alt="License: ISC" /></a>
-    <a href="https://github.com/devarofi/jetz"><img src="https://img.shields.io/badge/version-1.6.0-emerald.svg" alt="Version 1.6.0" /></a>
+    <a href="https://github.com/devarofi/jetz"><img src="https://img.shields.io/badge/version-1.7.0-emerald.svg" alt="Version 1.7.0" /></a>
     <a href="https://rspack.dev"><img src="https://img.shields.io/badge/bundled_with-Rspack-orange.svg" alt="Rspack" /></a>
   </p>
 
@@ -1948,9 +1948,11 @@ A route may declare `load`. The router calls it before showing the page, and the
 ```js
 route('product/:id', {
     component: ({ id, data }) => h1(data.name),
-    load: ({ params, url }) => fetch('/api/products/' + params.id).then(r => r.json())
+    load: ({ params, fetch }) => fetch('/api/products/' + params.id).then(r => r.json())
 });
 ```
+
+`load` receives `{ params, url, fetch, request }`. Use that `fetch` for your own API: on the server it completes a relative address and forwards the visitor's cookie (from 1.7.0). `request` is `{ headers, cookies }` on the server and `null` in the browser.
 
 > `load` and `defineApp` need Jetz 1.6.0 or newer.
 
@@ -1963,6 +1965,17 @@ route('product/:id', {
 ---
 
 ### Route Middlewares
+
+While a server renders, `this.request.cookies` holds the request's cookies, `HttpOnly` ones included (from 1.7.0). In the browser `this.request` is `null`:
+
+```js
+class Auth extends Middleware {
+    next() {
+        if (!this.request) return true;   // the API decides in the browser
+        return this.request.cookies.sid ? true : this.redirect('/login');
+    }
+}
+```
 
 Protect routes with custom middlewares extending `Middleware`:
 
@@ -2540,6 +2553,8 @@ These four build the default page; with your own `template`, write them there.
 
 - `load()` runs on the server for the first page and in the browser on navigation. It is sent to the browser, so keep secrets and database queries behind an API.
 - A route with `ssr: false` is rendered in the browser only.
+- Keep sessions in an `HttpOnly` cookie. The `fetch` given to `load()` sends it from the server to this app's own address, or to the `origin` you set on `createHandler()` (`ORIGIN` or `--origin` for `jetz-ssr`), and nowhere else. Such pages are sent with `cache-control: private, no-store`. Behind HTTPS in Node itself, set `origin`.
+- What `load()` returns is written into the HTML: never return tokens or API keys.
 - Routes, middleware and `group()` work as usual. Pass `shell: App` to keep your own frame, and `notFound` for unknown paths.
 - On a route with `load`, a path parameter named `data` is replaced by the loaded data.
 - Hash URLs (`#/…`) are not rendered on the server, and there is no hot reload.

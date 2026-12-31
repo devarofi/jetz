@@ -20,6 +20,12 @@ export class Middleware {
     /** Path requested by the last `redirect()`, followed by the router. */
     redirectTo = null;
 
+    /**
+     * `{ headers, cookies }` of the request while a server renders, so a guard
+     * can read an HttpOnly cookie. `null` in the browser.
+     */
+    request = null;
+
     next(data, _continue) {
         return true;
     }
