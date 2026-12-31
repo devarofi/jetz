@@ -21,6 +21,7 @@ const parse = source => new AsyncFunction(source
 	.replace(/^\s*import\s[^'"]*?from\s*[^\n]+$/gm, '')
 	.replace(/^export default /gm, 'return ')
 	.replace(/^export\s+/gm, '')
+	.replace(/\bimport\.meta\.url\b/g, '""')
 	.replace(/\bawait import\(/g, 'await load('));
 
 const modules = {
