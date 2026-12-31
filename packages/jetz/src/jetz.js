@@ -1182,6 +1182,47 @@ export function renderComponent(component, params = null) {
 	}
 	return result;
 }
+/** What a boundary shows: the element itself, or a layout-neutral wrapper around anything else. */
+function boundaryView(result) {
+	if (result instanceof JetzElement && !result.boundary) return result;
+	return createElement('div', { style: { display: 'contents' } }, ...(Array.isArray(result) ? result : [result]));
+}
+
+/**
+ * Renders `component`, and shows `fallback(error)` in its place when building or
+ * first rendering it throws. The error goes to `Jetz.reportError()`. Errors from
+ * event handlers, onMount() and later updates are outside its reach.
+ *
+ * @param {Function|Component} component
+ * @param {Function} [fallback] - receives the error; renders nothing by default
+ */
+export function errorBoundary(component, fallback = () => null) {
+	const name = component?.displayName || component?.name || component?.constructor?.name || 'Anonymous component';
+	const recover = error => {
+		Jetz.reportError(error, { source: 'errorBoundary', component: name });
+		return boundaryView(typeof fallback === 'function' ? renderComponent(fallback, error) : fallback);
+	};
+	const previous = _activeScope;
+	const scope = new ReactiveScope(previous);
+	let view = null;
+	let failure = null;
+	_activeScope = scope;
+	try {
+		view = boundaryView(renderComponent(component));
+	} catch (error) {
+		failure = { error };
+	} finally {
+		_activeScope = previous;
+	}
+	if (failure) {
+		scope.dispose();
+		return recover(failure.error);
+	}
+	adoptScope(view, scope);
+	view.boundary = recover;
+	return view;
+}
+
 const whitespacePattern = /\s/;
 
 class JetzElement {
@@ -1243,6 +1284,10 @@ class JetzElement {
 	renderPosition = 0; // 0 parent, 1 after, 2 before
 	/** Component lifecycle context attached by Component rendering. */
 	lifecycle = null;
+	/** Set by errorBoundary(): builds the view shown when rendering this element throws. */
+	boundary = null;
+	/** Helper calls made before render() that need the real element. */
+	#queued = null;
 	attachLifecycle(context) {
 		this.lifecycle = context;
 		context.entry = this;
@@ -1339,6 +1384,53 @@ class JetzElement {
 		this.previousElement = previous;
 	}
 	render(parent = null, renderPosition = 0) {
+		if (!this.boundary) return this.#renderElement(parent, renderPosition);
+		const remounts = Jetz.remountByAttr.length;
+		const previous = _activeScope;
+		const scope = new ReactiveScope(previous);
+		let failure = null;
+		_activeScope = scope;
+		try {
+			this.#renderElement(parent, renderPosition);
+		} catch (error) {
+			failure = { error };
+		} finally {
+			_activeScope = previous;
+		}
+		if (!failure) return adoptScope(this, scope);
+
+		// release what the half-built subtree had already wired up
+		const partial = this.o;
+		Jetz.remountByAttr.slice(remounts).forEach(element => Jetz.unregisterRemount(element));
+		this.destroyLifecycle();
+		this.disposeBindings();
+		scope.dispose();
+		if (_hydration) {
+			// a server node may already be claimed: drop it and build fresh from here
+			_hydration.fail(parent?.o ?? _hydration.target, 'a component that renders', partial);
+			partial?.remove();
+		}
+		this.#becomeView(this.boundary(failure.error));
+		this.#renderElement(parent, renderPosition);
+	}
+	/** Takes on another, not yet rendered element, so whoever holds this one shows that. */
+	#becomeView(view) {
+		this.boundary = null;
+		this.o = undefined;
+		this.tagName = view.tagName;
+		this.attributes = view.attributes;
+		this.children = view.children;
+		this._listener = view._listener;
+		this._styleTarget = view._styleTarget;
+		this._styleProxy = null;
+		this.oldStyle = view.oldStyle;
+		this.lifecycles = view.lifecycles;
+		this.#queued = view.#queued;
+		this.lifecycle = view.lifecycle;
+		if (this.lifecycle) this.lifecycle.entry = this;
+		if (view.__scope) adoptScope(this, view.__scope);
+	}
+	#renderElement(parent, renderPosition) {
 		this.renderPosition = renderPosition;
 		this.parent = parent; // Parent JetzElement
 		if (Jetz.isObservingDevtools) Jetz.emitDevtoolsEvent({
@@ -1363,6 +1455,7 @@ class JetzElement {
 			if (this.tagName === 'select') this.#keepSelectValue();
 			this.initStyle();
 			this.initListener();
+			this.#queued?.forEach(apply => apply());
 			this.o.$ = this;
 			if (Jetz.isObservingDevtools) Jetz.emitDevtoolsEvent({ type: 'render', element: this });
 			// class components fire their own onMount/onRendered once their
@@ -1603,6 +1696,11 @@ class JetzElement {
 			if (this.renderPosition == 0 && !_hydration?.text(this.o, child)) this.o.append(child);
 			return this;
 		}
+		// kept as an element until this one renders, so it renders (and is released) with it
+		if (this.o === undefined && child instanceof JetzElement) {
+			this.children.push(child);
+			return this;
+		}
 		let _child;
 		if (typeof child === "object") {
 			if (child instanceof JetzElement) {
@@ -1815,15 +1913,47 @@ class JetzElement {
 	text(data) {
 		if (this.o) {
 			this.o.textContent = data;
+		} else {
+			this.#dropPendingContent();
+			this.children.push(String(data));
 		}
 		return this;
 	}
+	/** Forgets content that has not been rendered; directives such as listen() stay. */
+	#dropPendingContent() {
+		this.children = this.children.filter(child =>
+			child instanceof JetzArgument || child instanceof StateListener);
+		this._collectionConditionalChild = this._collectionConditionalChild?.filter(
+			child => !(child instanceof IfElse)) ?? null;
+	}
+	#later(apply) {
+		(this.#queued ??= []).push(apply);
+	}
+	/**
+	 * Edits a plain-text class list before render. False when the classes are
+	 * reactive, so the edit has to wait for the element.
+	 */
+	#editPendingClass(edit) {
+		const current = this.attributes.class;
+		if (current != null && typeof current !== 'string') return false;
+		const next = edit(current ? current.split(/\s+/).filter(Boolean) : []);
+		if (next.length > 0) this.attributes.class = [...new Set(next)].join(' ');
+		else delete this.attributes.class;
+		return true;
+	}
 	removeAttr(attrName) {
-		this.o.removeAttribute(attrName);
+		if (this.o) this.o.removeAttribute(attrName);
+		else delete this.attributes[normalizeAttributeName(attrName)];
 		return this;
 	}
 	addAttr(attrName, attrValue) {
 		attrName = normalizeAttributeName(attrName);
+		if (!this.o) {
+			// render() reads the attributes, so recording it here is enough
+			if (attrName === 'class') this.addClass(attrValue);
+			else if (!isEventAttribute(attrName)) this.attributes[attrName] = attrValue;
+			return this;
+		}
 		if (typeof attrValue === 'function') {
 			attrValue = computed(attrValue);
 		}
@@ -1982,7 +2112,16 @@ class JetzElement {
 	}
 	addClass(value) {
 		if (typeof (this.o) === 'undefined') {
-			this.attributes['class'] = value;
+			const parts = [value].flat(Infinity);
+			if (parts.every(part => part == null || part === false || typeof part === 'string')) {
+				const tokens = parts.flatMap(part => part ? part.split(/\s+/).filter(Boolean) : []);
+				if (!this.#editPendingClass(current => [...current, ...tokens])) {
+					this.#later(() => this.addClass(value));
+				}
+			} else {
+				const current = this.attributes.class;
+				this.attributes.class = current == null ? value : [current, value].flat(Infinity);
+			}
 		} else {
 			if (Array.isArray(value)) {
 				const values = flatMap(value.map(x => (typeof x === 'string') ? x.split(/\s+/) : x))
@@ -2010,9 +2149,21 @@ class JetzElement {
 		this.o.classList.add(...cssClass);
 	}
 	toggleClass(className) {
-		this.o.classList.toggle(className);
+		if (this.o) {
+			this.o.classList.toggle(className);
+		} else if (!this.#editPendingClass(tokens => tokens.includes(className)
+			? tokens.filter(token => token !== className)
+			: [...tokens, className])) {
+			this.#later(() => this.toggleClass(className));
+		}
 	}
 	removeClass(className) {
+		if (!this.o) {
+			if (!this.#editPendingClass(tokens => className === "*" ? [] : tokens.filter(token => token !== className))) {
+				this.#later(() => this.removeClass(className));
+			}
+			return this;
+		}
 		if (className === "*") {
 			this.removeAttr("class");
 		} else {
@@ -2020,12 +2171,26 @@ class JetzElement {
 		}
 		return this;
 	}
+	/** Swaps every class that equals `oldClass`, or matches it when it is a RegExp. */
 	replaceClass(oldClass, newClass) {
-		if (oldClass === "*") {
-			this.o.className = "";
+		const matches = token => {
+			if (!(oldClass instanceof RegExp)) return token === oldClass;
+			oldClass.lastIndex = 0; // a /g pattern remembers where it stopped
+			return oldClass.test(token);
+		};
+		const swap = tokens => {
+			if (oldClass === "*") return [];
+			if (!tokens.some(matches)) return tokens;
+			return [...new Set(tokens.map(token => matches(token) ? newClass : token)
+				.join(' ').split(/\s+/).filter(Boolean))];
+		};
+		if (!this.o) {
+			if (!this.#editPendingClass(swap)) this.#later(() => this.replaceClass(oldClass, newClass));
 			return this;
 		}
-		this.o.classList.replace(oldClass, newClass);
+		const current = [...this.o.classList];
+		const next = swap(current);
+		if (next !== current) this.o.setAttribute('class', next.join(' '));
 		return this;
 	}
 	#addListener(eventName, callback) {
@@ -2041,13 +2206,26 @@ class JetzElement {
 		return this;
 	}
 	data(dataName) {
-		const value = this.o.dataset[dataName];
+		let value;
+		if (this.o) {
+			value = this.o.dataset[dataName];
+		} else {
+			const attribute = 'data-' + dataName.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase());
+			const pending = this.attributes[attribute];
+			value = pending instanceof State ? pending.getValue() : pending;
+			if (value != null) value = String(value);
+		}
 		if (typeof value === "undefined") {
 			console.error(`data ${dataName} no exist in ${this.o}`);
 		}
 		return value;
 	}
 	value(newValue = null) {
+		if (!this.o) {
+			if (newValue != null) this.attributes.value = newValue;
+			const pending = this.attributes.value ?? this.attributes.bind;
+			return pending instanceof State ? pending.getValue() : pending;
+		}
 		if (newValue != null) {
 			if (typeof this.o.value === "undefined") {
 				console.error(`The ${this.o} not support for value`);
@@ -2071,8 +2249,12 @@ class JetzElement {
 		this.children.forEach(child => {
 			if (child instanceof JetzElement) child.disposeBindings();
 		});
-		this.children = [];
-		this.o.innerHTML = "";
+		if (this.o) {
+			this.children = [];
+			this.o.innerHTML = "";
+		} else {
+			this.#dropPendingContent();
+		}
 		return this;
 	}
 	remove() {
@@ -2096,7 +2278,7 @@ class JetzElement {
 	/** Removes a previously attached event listener. */
 	off(eventName, callback) {
 		const listener = this.listener.find(item => item.eventName === eventName && item.callback === callback);
-		this.o.removeEventListener(eventName, listener?.boundCallback ?? callback);
+		this.o?.removeEventListener(eventName, listener?.boundCallback ?? callback);
 		if (listener) {
 			this.listener = this.listener.filter(item => item !== listener);
 		}
@@ -4443,7 +4625,14 @@ function computed(computeFn) {
 		return result;
 	}
 
-const initialValue = track();
+let initialValue;
+try {
+	initialValue = track();
+} catch (error) {
+	_deps.forEach(dep => dep.unsubscribe(scheduleTrack));
+	_deps.clear();
+	throw error;
+}
 // Create a proper State wrapper that always has .value getter
 const derivedState = new State(initialValue, {
 	get(obj) {

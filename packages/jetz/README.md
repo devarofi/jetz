@@ -6,7 +6,6 @@
   <p>
     <a href="https://github.com/devarofi/jetz/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-ISC-blue.svg" alt="License: ISC" /></a>
     <a href="https://github.com/devarofi/jetz"><img src="https://img.shields.io/badge/version-1.5.1-emerald.svg" alt="Version 1.5.1" /></a>
-    <a href="https://github.com/devarofi/jetz/actions"><img src="https://img.shields.io/badge/tests-passing-brightgreen.svg" alt="Tests" /></a>
     <a href="https://rspack.dev"><img src="https://img.shields.io/badge/bundled_with-Rspack-orange.svg" alt="Rspack" /></a>
   </p>
 
@@ -16,7 +15,7 @@
     <a href="#jetz-in-60-seconds">60 Seconds</a> •
     <a href="#core-concepts">Core Concepts</a> •
     <a href="#application-features">App Features</a> •
-    <a href="#real-world-example">Calculator Example</a> •
+    <a href="#real-world-example-calculator">Calculator Example</a> •
     <a href="#api-quick-reference">API Reference</a>
   </p>
 </div>
@@ -57,6 +56,7 @@ npm install @daevsoft/jetz
 - [Thinking in Jetz](#thinking-in-jetz)
 - [Jetz vs Traditional DOM](#jetz-vs-traditional-dom)
 - [Why No JSX or Templates?](#why-no-jsx-or-templates)
+- [Jetz and Other Frameworks](#jetz-and-other-frameworks)
 - [When Should I Use Jetz?](#when-should-i-use-jetz)
 - [Quick Start](#quick-start)
   - [Installation](#1-installation)
@@ -98,8 +98,6 @@ npm install @daevsoft/jetz
 - [Architecture Overview](#architecture-overview)
 - [API Quick Reference](#api-quick-reference)
 - [Testing](#testing)
-- [Dispatcher Pattern](#dispatcher-pattern)
-- [Architecture Overview](#architecture-overview)
 - [Development & Build](#development--build)
 - [Publishing](#publishing)
 - [License & Community](#license--community)
@@ -173,21 +171,23 @@ No build step required to parse custom syntax. That is valid, executable JavaScr
 | **Side-Effects** | `effect(fn)` | Auto-tracking effects with instant execution and disposal cleanup. |
 | **Explicit Watchers** | `watch(source, fn)`, `untrack(fn)` | Change-driven callbacks with old/new values, and reads that stay out of the dependency graph. |
 | **Reactive Lists** | `listOf()`, `sequenceOf()` | Observable arrays with chainable methods (`push`, `remove`, `sort`). |
-| **Keyed Reconciliation** | `loop(list, keyFn, renderFn)` | O(1) DOM element recycling and minimal mutations on array changes. |
+| **Keyed Reconciliation** | `loop(list, keyFn, renderFn)` | Rows are matched by key, so only the rows that changed touch the DOM. |
 | **Shallow Row State** | `shallowStateOf()`, `rowOf()` | Row-level reactivity for tables: one signal per record instead of one per cell. |
-| **Lazy Signals** | `lazy(fn)` | Deferred initialization: initializer runs only on first `.value` read (like SolidJS). |
+| **Lazy Signals** | `lazy(fn)` | Deferred initialization: initializer runs only on first `.value` read. |
 | **Deferred Tasks** | `defer(taskFn, { loadingState })` | Run heavy mutations after the browser paints, with an optional loading indicator. |
 | **Auto Cleanup Lifecycle** | `loop()`, components + `disposeBindings()` | Drops a row's or a component's subscriptions, computed values and listeners when its view leaves the DOM. |
-| **Conditional UI** | `_if`, `_elseif`, `_else`, `ifElse` | Declarative, reactive conditional rendering without wrapper divs. |
+| **Conditional UI** | `_if`, `_elseif`, `_else`, `ifElse` | Show, hide or swap content when state changes. |
 | **Component Lifecycle** | `onCreate`, `onMount`, `onUpdate`, `onDestroy` | Deterministic setup and teardown for function and class components. |
 | **Two-Way Binding** | `{ bind: state }` | Instant two-way synchronization between input elements and state. |
 | **Dynamic Routing** | `Router`, `route`, `link`, `asLink` | Client-side SPA routing with browser history and parameters. |
-| **Route Guards** | `Middleware`, `middleware` | Async/sync navigation guards with reason-based denials. |
-| **Session State** | `JetzSession`, `sessionOf` | Reactive key-value store automatically backed by `sessionStorage`. |
+| **Route Guards** | `Middleware`, `middleware` | Synchronous navigation guards with reason-based denials. |
+| **Session State** | `JetzSession`, `sessionOf` | Key-value store saved in `sessionStorage`. |
 | **Dispatcher** | `Dispatcher` | Flux-like action dispatching for clean architecture. |
-| **DOM Utilities** | `find`, `findAll`, `.attr()`, `.addClass()`, ... | Fluent helper methods on every element before and after mounting. |
+| **DOM Utilities** | `find`, `findAll`, `.attr()`, `.addClass()`, ... | Fluent helper methods on mounted elements. |
 | **Safe Navigation** | `Jetz.allowUnsafeUrls` | `javascript:` / `vbscript:` / `data:text/html` URLs are blocked in `href`, `src`, `action`, … |
-| **Error Reporting** | `Jetz.errorHandler`, `Jetz.reportError()` | One central sink for the errors Jetz catches inside effects, watchers and lifecycle hooks. |
+| **Server Rendering** | `renderToString`, `Jetz.hydrate` | Send HTML from the server or a build step, then take it over in the browser. |
+| **Error Boundaries** | `errorBoundary(component, fallback)` | Show a fallback where a component fails to render, and keep the rest of the page. |
+| **Error Reporting** | `Jetz.errorHandler`, `Jetz.reportError()` | One sink for errors raised by later updates and by error boundaries. |
 
 ---
 
@@ -235,8 +235,8 @@ document.body.appendChild(container);
 
 ```javascript
 // Declarative, reactive, clean composition
-import { Jetz, stateOf } from "jetz";
-import { div, p, button, css } from "jetz/ui";
+import { Jetz, stateOf } from "@daevsoft/jetz";
+import { div, p, button, css } from "@daevsoft/jetz/ui";
 
 const count = stateOf(0);
 
@@ -265,6 +265,23 @@ Many modern frameworks rely on JSX or custom template compilers (`.vue`, `.svelt
 
 ---
 
+## Jetz and Other Frameworks
+
+A summary of how Jetz differs from frameworks you may already know. It compares how you write an app, not speed.
+
+| | Jetz | React | Vue | Svelte | Solid |
+|---|---|---|---|---|---|
+| UI is written as | JavaScript function calls | JSX | Templates (or JSX) | `.svelte` markup | JSX |
+| Compile step for the UI syntax | None | For JSX | Optional | Required | For JSX |
+| How updates reach the DOM | Bound nodes are written directly | Virtual DOM diff | Reactive tracking + virtual DOM | Compiled direct updates | Fine-grained direct updates |
+| Server rendering | Synchronous string + hydration | Yes, including streaming | Yes | Yes (SvelteKit) | Yes |
+| Error boundaries | [`errorBoundary()`](#error-handling--diagnostics), render errors only | Yes | `onErrorCaptured` | `<svelte:boundary>` | `<ErrorBoundary>` |
+| Ecosystem | Small, young | Very large | Large | Large | Medium |
+
+Choose Jetz when plain JavaScript and a small footprint (core plus UI helpers are about 22 KB gzipped) matter more than ecosystem size.
+
+---
+
 ## When Should I Use Jetz?
 
 ### Great Fit For:
@@ -275,6 +292,8 @@ Many modern frameworks rely on JSX or custom template compilers (`.vue`, `.svelt
 
 ### When to Consider Alternatives:
 * Projects where the engineering team is strictly mandated to use JSX/TSX syntax.
+* Apps that rely on a large ecosystem of ready-made components and integrations.
+* Apps that need streaming or asynchronous server rendering. Jetz has neither.
 * Content-heavy static sites with zero interactivity (where plain static HTML/SSG is sufficient).
 
 ---
@@ -288,11 +307,11 @@ Install Jetz and the Rspack bundler tools:
 ```bash
 # Using pnpm
 pnpm add @daevsoft/jetz
-pnpm add -D @rspack/core @rspack/cli
+pnpm add -D @rspack/core @rspack/cli @rspack/dev-server
 
 # Using npm
 npm install @daevsoft/jetz
-npm install -D @rspack/core @rspack/cli
+npm install -D @rspack/core @rspack/cli @rspack/dev-server
 ```
 
 ---
@@ -442,7 +461,7 @@ Follow this structured guide to master Jetz step by step:
 Every HTML5 element is exported as a composable JavaScript function from `jetz/ui`:
 
 ```javascript
-import { div, h1, p, span, button, a, img, css } from "jetz/ui";
+import { div, h1, p, span, button, a, img, css } from "@daevsoft/jetz/ui";
 
 const Banner = div(
   h1("Fast, Declarative UI"),
@@ -506,7 +525,7 @@ You can define components in three ways: as variables, functions, or classes ext
 Function components are simple JavaScript functions that return an element tree:
 
 ```javascript
-import { div, h3, p, css } from "jetz/ui";
+import { div, h3, p, css } from "@daevsoft/jetz/ui";
 
 export function UserCard(name, role) {
   return div(css`user-card`,
@@ -525,8 +544,8 @@ const Page = div(
 Calling a function like `UserCard(...)` is an ordinary JavaScript call. It works well for simple element-building functions, but does not give that call its own lifecycle. To let Jetz invoke a child component, pass a function reference, such as `div(UserCard)`. That form takes no arguments, so use a small wrapper when the child needs values:
 
 ```javascript
-import { stateOf } from "jetz";
-import { div, inputText, p } from "jetz/ui";
+import { stateOf } from "@daevsoft/jetz";
+import { div, inputText, p } from "@daevsoft/jetz/ui";
 
 function Greeting({ name }) {
   return p("Hello, ", name);
@@ -548,8 +567,8 @@ Jetz invokes `GreetingForUser` as the child component. The wrapper passes `name`
 For complex stateful components or object-oriented architectures, extend `Component`:
 
 ```javascript
-import { Component, stateOf } from "jetz";
-import { div, button } from "jetz/ui";
+import { Component, stateOf } from "@daevsoft/jetz";
+import { div, button } from "@daevsoft/jetz/ui";
 
 export class CounterComponent extends Component {
   count = stateOf(0);
@@ -581,8 +600,8 @@ const App = div(
 State in Jetz is created using `stateOf(initialValue)`.
 
 ```javascript
-import { stateOf } from "jetz";
-import { div, button } from "jetz/ui";
+import { stateOf } from "@daevsoft/jetz";
+import { div, button } from "@daevsoft/jetz/ui";
 
 const counter = stateOf(0);
 
@@ -592,9 +611,11 @@ counter.value = 10;         // updates value & triggers UI re-renders
 counter.setState(20);       // same as counter.value = 20
 
 // Manual subscriptions (if needed)
-const unsubscribe = counter.subscribe((newValue, oldValue) => {
+const report = (newValue, oldValue) => {
   console.log(`Changed from ${oldValue} to ${newValue}`);
-});
+};
+counter.subscribe(report);
+counter.unsubscribe(report); // pass the same function to remove it
 ```
 
 #### Updating State Values
@@ -615,7 +636,7 @@ profile.name.value = "Grace"; // object properties are reactive states too
 Use `batch(fn)` when one user action updates multiple related states. `stateOf()` holds the source values, `computed()` derives a value from them, and `effect()` reacts to that derived value. Without `batch()`, the effect below sees an intermediate name; with `batch()`, it runs once with the completed name.
 
 ```javascript
-import { batch, computed, effect, stateOf } from "jetz";
+import { batch, computed, effect, stateOf } from "@daevsoft/jetz";
 
 const firstName = stateOf("Ada");
 const lastName = stateOf("Lovelace");
@@ -669,7 +690,7 @@ a state; a released view should leave none behind. Reading it retains nothing.
 `rememberOf(key, initialValue)` works like `stateOf`, but synchronizes supported updates to `localStorage` and restores them on refresh. The key should remain stable between visits; remembered values are scoped to the current page path.
 
 ```javascript
-import { rememberOf } from "jetz";
+import { rememberOf } from "@daevsoft/jetz";
 
 const theme = rememberOf("theme", "light");
 theme.value = "dark"; // automatically saved to localStorage
@@ -679,11 +700,7 @@ const recentSearches = rememberOf("searches", []);
 recentSearches.push("JavaScript"); // persisted
 ```
 
-For remembered arrays, `push()`, `set()`, and `clear()` save automatically. Other list mutations still update the reactive UI, but do not currently write to storage. To persist a removal or other transformed result, replace the list with `set()`:
-
-```javascript
-recentSearches.set(recentSearches.values.filter(item => item !== "JavaScript"));
-```
+A remembered array is a `ListState`: every list method that changes it (`push()`, `removeAt()`, `sort()`, `set()` and the rest) saves it. Changing a plain object inside the array does not; write it back with `replaceAt()`.
 
 Store JSON-serializable data in remembered arrays. If list items need reactive fields, save plain data and recreate the reactive item states when loading.
 
@@ -696,8 +713,8 @@ Store JSON-serializable data in remembered arrays. If list items need reactive f
 When any state accessed inside the computation function changes, the computed value re-evaluates automatically and updates all bound DOM elements:
 
 ```javascript
-import { stateOf, computed } from "jetz";
-import { div, span, inputText } from "jetz/ui";
+import { stateOf, computed } from "@daevsoft/jetz";
+import { div, span, inputText } from "@daevsoft/jetz/ui";
 
 const firstName = stateOf("Ada");
 const lastName = stateOf("Lovelace");
@@ -739,8 +756,8 @@ In both cases the callback is evaluated as a computed value, and the element's c
 Use a callback interpolation when part of a class depends on state:
 
 ```javascript
-import { listOf, loop, stateOf } from "jetz";
-import { css, li, ul } from "jetz/ui";
+import { listOf, loop, stateOf } from "@daevsoft/jetz";
+import { css, li, ul } from "@daevsoft/jetz/ui";
 
 const tasks = listOf(
   stateOf({ id: 201, done: true, title: "Sketch the onboarding flow" }),
@@ -758,8 +775,8 @@ The callback must read `task.done.value`; an expression like `${task.done ? "com
 When the *whole* class depends on state, pass a function instead of a tagged template:
 
 ```javascript
-import { stateOf } from "jetz";
-import { css, div } from "jetz/ui";
+import { stateOf } from "@daevsoft/jetz";
+import { css, div } from "@daevsoft/jetz/ui";
 
 const count = stateOf(0);
 
@@ -810,8 +827,8 @@ Two rules cover every form above:
 The `style` helper accepts the same three forms as `css`: an object of properties, a **tagged template** holding a css declaration block, or a callback/`State` producing either.
 
 ```javascript
-import { stateOf } from "jetz";
-import { div, style } from "jetz/ui";
+import { stateOf } from "@daevsoft/jetz";
+import { div, style } from "@daevsoft/jetz/ui";
 
 // 1. object form
 div(style({ color: "crimson", "max-width": "400px" }))
@@ -860,8 +877,8 @@ The declaration block is parsed into individual properties, so each one keeps it
 Attribute helpers keep `State` values instead of converting them to strings early. You can also pass a callback to an attribute or style property; its `.value` reads are tracked and the DOM updates when they change:
 
 ```javascript
-import { stateOf } from "jetz";
-import { a, aria_, data_, button, href, style } from "jetz/ui";
+import { stateOf } from "@daevsoft/jetz";
+import { a, aria_, data_, button, href, style } from "@daevsoft/jetz/ui";
 
 const destination = stateOf("/tasks");
 const saving = stateOf(false);
@@ -883,8 +900,8 @@ HTML boolean attributes such as `disabled` are added for `true` and removed for 
 Underscores work for these two prefixes, which spares an object literal its quotes:
 
 ```javascript
-import { stateOf } from "jetz";
-import { css, data_, div, p } from "jetz/ui";
+import { stateOf } from "@daevsoft/jetz";
+import { css, data_, div, p } from "@daevsoft/jetz/ui";
 
 const counter = stateOf(0);
 
@@ -911,7 +928,7 @@ Two things to keep in mind:
 It re-executes whenever any accessed state changes, and returns a `dispose` function:
 
 ```javascript
-import { stateOf, effect } from "jetz";
+import { stateOf, effect } from "@daevsoft/jetz";
 
 const counter = stateOf(0);
 
@@ -966,8 +983,8 @@ A cleanup that throws does not break the effect; the error is routed to
 For dynamic arrays, Jetz provides reactive collections via `listOf()` and `sequenceOf()`. Use their mutation methods when the collection itself changes; they update rendered lists created with `loop()`:
 
 ```javascript
-import { listOf, loop } from "jetz";
-import { ul, li } from "jetz/ui";
+import { listOf, loop } from "@daevsoft/jetz";
+import { ul, li } from "@daevsoft/jetz/ui";
 
 const todos = listOf("Learn Jetz", "Build an App");
 const TodoList = ul(loop(todos, todo => li(todo)));
@@ -1021,7 +1038,7 @@ recentSearches.push("Jetz"); // saved to localStorage
 | `list.subscribe(fn)` / `list.unsubscribe(fn)` | Run `fn` after every mutation (it receives the version counter, so read `list.value` inside it) |
 | `list.first()` / `list.last()` | Convenience accessors for boundary items |
 
-`ListState.map()` follows the standard array behavior and returns a new array. Use `transform()` when you want to replace list items and update rendered views. Avoid changing `list.values` or nested item properties in place when you need a rendered update; use a `ListState` method or `set()` with the updated array. For a remembered list, use `set()` after mutations other than `push()`, `set()`, or `clear()` to save the result. `asRemember()` stores JSON-serialized values, so prefer plain serializable records over reactive `State` instances.
+`ListState.map()` follows the standard array behavior and returns a new array. Use `transform()` when you want to replace list items and update rendered views. Avoid changing `list.values` or nested item properties in place when you need a rendered update; use a `ListState` method or `set()` with the updated array. A remembered list is saved by every list method that changes it. `asRemember()` stores JSON-serialized values, so prefer plain serializable records over reactive `State` instances.
 
 A list is readable, not only renderable: because `.value` is tracked, a `computed()` or `effect()` that reads it re-runs whenever the list changes, and a `listOf()` can be passed straight to a component as a collection prop.
 
@@ -1032,8 +1049,8 @@ A list is readable, not only renderable: because `.value` is tracked, a `compute
 When rendering large collections, full list re-rendering can be costly. Jetz provides **keyed reconciliation** through the 3-argument form of `loop()`:
 
 ```javascript
-import { listOf, loop } from "jetz";
-import { ul, li, button, div } from "jetz/ui";
+import { listOf, loop } from "@daevsoft/jetz";
+import { ul, li, button, div } from "@daevsoft/jetz/ui";
 
 const users = listOf(
   { id: 101, name: "Alice" },
@@ -1076,13 +1093,13 @@ see [Scaling Large Data Sets](#scaling-large-data-sets).
 
 ### 8. Conditional Rendering (`_if`, `_elseif`, `_else`, `ifElse`)
 
-Jetz supports declarative conditional rendering without creating unnecessary wrapper elements.
+`_if`, `_elseif` and `_else` show or hide the element they are placed in. `ifElse` inserts one of two results where you call it.
 
 #### A. Multi-Branch Conditionals (`_if`, `_elseif`, `_else`)
 
 ```javascript
-import { stateOf, _if, _elseif, _else } from "jetz";
-import { div, button } from "jetz/ui";
+import { stateOf, _if, _elseif, _else } from "@daevsoft/jetz";
+import { div, button } from "@daevsoft/jetz/ui";
 
 const tab = stateOf("home");
 
@@ -1102,8 +1119,8 @@ const Content = div(
 `ifElse(conditionFn, trueBranch, falseBranch)` evaluates inline and swaps content seamlessly in place:
 
 ```javascript
-import { stateOf, ifElse } from "jetz";
-import { div, span, button } from "jetz/ui";
+import { stateOf, ifElse } from "@daevsoft/jetz";
+import { div, span, button } from "@daevsoft/jetz/ui";
 
 const isLoggedIn = stateOf(false);
 
@@ -1142,8 +1159,8 @@ onCreate   ──►   onMount   ──►   onUpdate   ──►   onDestroy
 #### Lifecycle in Function Components
 
 ```javascript
-import { onCreate, onMount, onUpdate, onDestroy, stateOf } from "jetz";
-import { div } from "jetz/ui";
+import { onCreate, onMount, onUpdate, onDestroy, stateOf } from "@daevsoft/jetz";
+import { div } from "@daevsoft/jetz/ui";
 
 export function LiveClock() {
   const time = stateOf(new Date().toLocaleTimeString());
@@ -1171,8 +1188,8 @@ export function LiveClock() {
 #### Lifecycle in Class Components
 
 ```javascript
-import { Component, stateOf } from "jetz";
-import { div } from "jetz/ui";
+import { Component, stateOf } from "@daevsoft/jetz";
+import { div } from "@daevsoft/jetz/ui";
 
 export class LiveClockClass extends Component {
   time = stateOf("");
@@ -1201,8 +1218,8 @@ export class LiveClockClass extends Component {
 Bind any `stateOf` instance directly to an input element using the `bind` property:
 
 ```javascript
-import { stateOf } from "jetz";
-import { div, inputText, p } from "jetz/ui";
+import { stateOf } from "@daevsoft/jetz";
+import { div, inputText, p } from "@daevsoft/jetz/ui";
 
 const query = stateOf("");
 
@@ -1253,16 +1270,17 @@ because it captures a stack per element, which is measurable on large lists.
 `listen(callback)` registers an inline reactive effect tied directly to an element. It renders no DOM element of its own, executing once on mount and subsequently on every state change:
 
 ```javascript
-import { stateOf, listen } from "jetz";
-import { div, button } from "jetz/ui";
+import { stateOf, listen } from "@daevsoft/jetz";
+import { div, button } from "@daevsoft/jetz/ui";
 
 const count = stateOf(0);
 
 const Box = div(
   "Current count: ", count,
-  // Automatically updates the parent div's CSS class as state changes:
+  // runs once, then again whenever a state it reads changes
   listen(parent => {
-    parent.replaceClass(/count-\d+/, `count-${count.value}`);
+    if (count.value > 3) parent.addClass("is-high");
+    else parent.removeClass("is-high");
   }),
   button("+1", { onclick: () => count.value++ })
 );
@@ -1272,12 +1290,14 @@ const Box = div(
 
 ### 12. DOM Utilities & Helper Methods
 
-Every `JetzElement` wraps an `HTMLElement` and provides a fluent chainable API that works both before and after mounting:
+Every `JetzElement` wraps an `HTMLElement` and provides a fluent chainable API. They also work before the element is mounted: the change is applied when it renders.
 
 ```javascript
-import { div, find, findAll } from "jetz/ui";
+import { Jetz } from "@daevsoft/jetz";
+import { div, find, findAll } from "@daevsoft/jetz/ui";
 
 const box = div("Hello World", { "data-role": "card" });
+Jetz.mount(box, "#app");
 
 // Attributes & Data
 box.attr("data-role");             // Read attribute
@@ -1298,23 +1318,24 @@ box.text("Updated Text");          // Replace text content
 box.value();                       // Read an input's value (pass a value to set it)
 box.disable(); box.enable();       // Toggle disabled state
 box.focus(); box.blur();           // Focus controls
-box.append(child, ...);            // Add children after mount
+box.append(div("Child"), "text");   // Add children after mount
 box.empty();                       // Remove all children (and release their bindings)
 box.remove();                      // Remove element from DOM
 box.getParent();                   // Owning JetzElement, when there is one
 
 // Events
+const handler = () => console.log("clicked");
 box.on("click", handler);          // addEventListener wrapper
 box.off("click", handler);         // removeEventListener wrapper
 
 // Global Finders
 const header = find("#main-header");      // Returns HTMLElement
-const items = findAll(".list-item");      // Returns Array<HTMLElement>
+const items = findAll(".list-item");      // Returns a NodeList
 ```
 
 `addClass()` / `removeClass()` accept a whitespace-separated string or an array,
 so a multiline class list is applied as its individual tokens.
-`replaceClass()` matches a string or a `RegExp`.
+`replaceClass()` swaps the classes equal to a name, or matching a `RegExp` (`replaceClass(/count-\d+/, "count-2")`). It does nothing when none match.
 
 ---
 
@@ -1334,8 +1355,8 @@ a chance to paint. Without options it is a plain paint-aware deferral; with
    visually disappear while the UI is still busy.
 
 ```javascript
-import { stateOf, defer, ifElse } from "jetz";
-import { button, div, span } from "jetz/ui";
+import { stateOf, defer, ifElse } from "@daevsoft/jetz";
+import { button, div, span } from "@daevsoft/jetz/ui";
 
 const currentPage = stateOf(1);
 const isNavigating = stateOf(false);
@@ -1378,7 +1399,7 @@ follows one declared source and hands the callback the **new and old values** �
 Vue's `watch` in a few lines of JavaScript.
 
 ```javascript
-import { stateOf, watch } from "jetz";
+import { stateOf, watch } from "@daevsoft/jetz";
 
 const query = stateOf("");
 
@@ -1422,7 +1443,7 @@ watch(() => row.score, (score) => repaint(score));
 
 | Option | Effect |
 |---|---|
-| `immediate: true` | Run the callback once during setup, with `oldValue` as `null`. |
+| `immediate: true` | Run the callback once during setup, with `oldValue` as `undefined`. |
 | `once: true` | Stop automatically after the first run. |
 
 The third callback argument registers teardown for the *next* run — the same
@@ -1449,7 +1470,7 @@ it is skipped by dependency tracking — Solid's `untrack`. Use it when a comput
 or effect needs a peek at a value without subscribing to it:
 
 ```javascript
-import { effect, stateOf, untrack } from "jetz";
+import { effect, stateOf, untrack } from "@daevsoft/jetz";
 
 const page = stateOf(1);
 const filter = stateOf("");
@@ -1483,8 +1504,8 @@ even add `computed()` columns, and you pay for all 50 000 rows — including the
 and gives it **one** version signal:
 
 ```javascript
-import { computed, listOf, loop, rowOf } from "jetz";
-import { table, tbody, tr, td, button } from "jetz/ui";
+import { computed, listOf, loop, rowOf } from "@daevsoft/jetz";
+import { table, tbody, tr, td, button } from "@daevsoft/jetz/ui";
 
 // One signal per row, not one per cell
 const employees = listOf(
@@ -1530,7 +1551,7 @@ you read it:
 | Layout | Reactive objects per row (4 cells) | Heap for 50 000 rows |
 |---|---|---|
 | `stateOf({ ... })` + `computed()` columns | 4 `State` + 4 `computed` per row | baseline |
-| `rowOf({ ... })` | **1 version `State`** per row | **~7x lower** |
+| `rowOf({ ... })` | **1 version `State`** per row | much lower |
 
 Each shallow row carries four helpers:
 
@@ -1547,11 +1568,11 @@ Each shallow row carries four helpers:
 ### Lazy Signals (`lazy`)
 
 `lazy(initializer)` creates a signal that defers its computation until the first
-`.value` read. This mirrors SolidJS's `lazy()` and is useful for expensive
-initialization that should only happen when actually needed.
+`.value` read. It is useful for expensive initialization that should only happen
+when actually needed.
 
 ```javascript
-import { lazy } from "jetz";
+import { lazy } from "@daevsoft/jetz";
 
 // Initializer runs only on first access
 const heavyData = lazy(() => {
@@ -1572,14 +1593,14 @@ For large datasets that may not be needed immediately (e.g., a tab the user
 never opens), wrap the data in `lazy()`:
 
 ```javascript
-import { lazy, listOf, loop, rawOf, rowOf } from "jetz";
-import { table, tbody, tr, td } from "jetz/ui";
+import { effect, lazy, listOf, rawOf, rowOf, stateOf } from "@daevsoft/jetz";
 
 // Dataset generated only when pipeline first runs
 const allEmployees = lazy(() => fetchEmployees().map(rowOf));
 
 const query = stateOf("");
 const page = stateOf(1);
+const employees = listOf(); // the rows on screen
 
 // Pipeline reads .value, triggering lazy init and tracking dependency
 effect(() => {
@@ -1608,8 +1629,8 @@ pipeline to the whole dataset.
 signal, so the read stays untracked:
 
 ```javascript
-import { computed, listOf, loop, rawOf, rowOf, stateOf } from "jetz";
-import { table, tbody, tr, td } from "jetz/ui";
+import { computed, listOf, loop, rawOf, rowOf, stateOf } from "@daevsoft/jetz";
+import { table, tbody, tr, td } from "@daevsoft/jetz/ui";
 
 const all = listOf(...fetchEmployees().map(rowOf));   // the full dataset
 const page = stateOf(1);
@@ -1648,7 +1669,7 @@ that are not shallow rows, so it is safe to call on mixed data.
 For a bulk edit, write the plain data first and bump once per row:
 
 ```javascript
-import { batch, rawOf, touchRow } from "jetz";
+import { batch, rawOf, touchRow } from "@daevsoft/jetz";
 
 batch(() => {
   for (const emp of employees.values) {
@@ -1674,8 +1695,8 @@ Jetz opens a **disposal scope** for every managed render: a `loop()` item, an
 that render runs registers its teardown there:
 
 ```javascript
-import { computed, effect, listOf, loop, rowOf } from "jetz";
-import { table, tbody, tr, td } from "jetz/ui";
+import { computed, effect, listOf, loop, rowOf } from "@daevsoft/jetz";
+import { table, tbody, tr, td } from "@daevsoft/jetz/ui";
 
 const employees = listOf(...fetchEmployees().map(rowOf));
 
@@ -1740,8 +1761,8 @@ The same routine is public, for the cases the reconciler cannot see — a dialog
 you close yourself, a widget you re-create, a subtree you move elsewhere:
 
 ```javascript
-import { Jetz, div, span } from "jetz";
-import { button } from "jetz/ui";
+import { Jetz } from "@daevsoft/jetz";
+import { button, div, span } from "@daevsoft/jetz/ui";
 
 const panel = div(span("Live region"), button("Close", {
   onclick: () => {
@@ -1802,9 +1823,9 @@ Jetz is not just a DOM builder — it scales cleanly from a simple inline elemen
 Jetz includes an integrated client-side SPA router:
 
 ```javascript
-import { Jetz } from "jetz";
-import { Router, route, link, asLink, asBackLink, redirect } from "jetz/router";
-import { div, nav, main } from "jetz/ui";
+import { Jetz } from "@daevsoft/jetz";
+import { Router, route, link, asLink, asBackLink, redirect } from "@daevsoft/jetz/router";
+import { div, nav, main } from "@daevsoft/jetz/ui";
 
 // Define view components
 const HomeView = () => div("Welcome Home");
@@ -1839,8 +1860,8 @@ Jetz.mount(AppShell(), document.body);
 Attach a `head` callback to a route to update the document title and metadata whenever that route is activated. Return one head element or an array of elements; Jetz removes the previously managed route elements while preserving unrelated tags already in `<head>`.
 
 ```javascript
-import { Router, route } from "jetz/router";
-import { title, meta } from "jetz/ui";
+import { Router, route } from "@daevsoft/jetz/router";
+import { title, meta } from "@daevsoft/jetz/ui";
 
 const appRouter = new Router(
   route("/", HomeView),
@@ -1879,8 +1900,8 @@ router.to("/order/A%2012/message"); // orderId is "A 12"
 Use `group()` to share a path prefix and middleware across nested routes. `route()` continues to define individual endpoints:
 
 ```javascript
-import { Jetz } from "jetz";
-import { Router, group, route } from "jetz/router";
+import { Jetz } from "@daevsoft/jetz";
+import { Router, group, route } from "@daevsoft/jetz/router";
 
 const routes = [
   route("/", Home),
@@ -1933,8 +1954,8 @@ Loading or typing `index.html#/product` (or `#/product/42` for dynamic segments)
 Protect routes with custom middlewares extending `Middleware`:
 
 ```javascript
-import { Router, route } from "jetz/router";
-import { Middleware, middleware } from "jetz/middleware";
+import { Router, route } from "@daevsoft/jetz/router";
+import { Middleware, middleware } from "@daevsoft/jetz/middleware";
 
 class AuthGuard extends Middleware {
   next(params, _continue) {
@@ -1979,8 +2000,8 @@ Middleware arrays run in order. Navigation stops at the first guard that denies 
 Manage persistent browser session state backed by `sessionStorage`:
 
 ```javascript
-import { Jetz } from "jetz";
-import { JetzSession, sessionOf } from "jetz/session";
+import { Jetz } from "@daevsoft/jetz";
+import { JetzSession, sessionOf } from "@daevsoft/jetz/session";
 
 // 1. Create a managed session
 const session = new JetzSession({ user: null, theme: "dark" });
@@ -2014,8 +2035,8 @@ degrade the same way.
 For applications requiring an explicit unidirectional data flow, Jetz includes `Dispatcher`:
 
 ```javascript
-import { stateOf, Dispatcher } from "jetz";
-import { main, nav, ul, li } from "jetz/ui";
+import { stateOf, Dispatcher } from "@daevsoft/jetz";
+import { main, nav, ul, li } from "@daevsoft/jetz/ui";
 
 const currentPage = stateOf("home");
 
@@ -2046,7 +2067,9 @@ const App = main(
 Each subscriber receives the dispatched `action` as its first argument. Define action-type constants upfront so every call to `dispatch()` is readable and self-documenting — the same mental model as Flux, Redux, or Pinia.
 
 ```javascript
-import { Dispatcher } from "jetz";
+import { Dispatcher, stateOf } from "@daevsoft/jetz";
+
+const currentPage = stateOf("home");
 
 // 1. Define action types as constants
 const ACTIONS = {
@@ -2078,7 +2101,7 @@ unsubRouter(); // remove the "router" subscriber
 When you dispatch an action, every subscriber runs **in the order it was registered**. This is the fan-out: one dispatch reaches many independent store slices. Each slice checks the action type and decides whether to react.
 
 ```javascript
-import { stateOf, Dispatcher } from "jetz";
+import { stateOf, Dispatcher } from "@daevsoft/jetz";
 
 // 1. Shared action-type constants
 const ACTIONS = { REFRESH: "REFRESH", CLEAR: "CLEAR" };
@@ -2118,7 +2141,7 @@ console.log(log.value);    // "all stores refreshed"
 `waitFor(token)` (or `waitFor([token1, token2])`) forces the named subscriber(s) to run **to completion** before the calling handler continues. Use it when a derived store must read already-updated data from another store in the same dispatch cycle.
 
 ```javascript
-import { stateOf, Dispatcher } from "jetz";
+import { stateOf, Dispatcher } from "@daevsoft/jetz";
 
 // 1. Action-type constants
 const ACTIONS = { REFRESH: "REFRESH", CLEAR: "CLEAR" };
@@ -2166,7 +2189,7 @@ console.log(summary.value); // "1 user(s), 1 order(s)"
 `dispatch(action, payload)` forwards any value as the **second argument** to every subscriber. Use a plain object so you can add fields without changing the call sites.
 
 ```javascript
-import { stateOf, listOf, Dispatcher } from "jetz";
+import { stateOf, listOf, Dispatcher } from "@daevsoft/jetz";
 
 const ACTIONS = { ADD: "ADD", REMOVE: "REMOVE" };
 
@@ -2196,7 +2219,7 @@ The Dispatcher becomes *global state* when the store lives in its own module: th
 
 ```javascript
 // store/cartStore.js — created once, shared by every importer
-import { Dispatcher, computed, listOf } from "jetz";
+import { Dispatcher, computed, listOf } from "@daevsoft/jetz";
 
 export const CART = { ADD: "cart/add", REMOVE: "cart/remove" };
 
@@ -2217,7 +2240,7 @@ cartStore.subscribe("cart", (action, payload) => {
 ```javascript
 // product-card.js — far away from the cart panel, same store
 import { CART, cartStore } from "./store/cartStore.js";
-import { button } from "jetz/ui";
+import { button } from "@daevsoft/jetz/ui";
 
 button("Add coffee", {
   onclick: () => cartStore.dispatch(CART.ADD, { title: "Coffee", price: 4.5 })
@@ -2225,7 +2248,7 @@ button("Add coffee", {
 
 // header.js — renders the same shared state
 import { cartCount } from "./store/cartStore.js";
-import { p } from "jetz/ui";
+import { p } from "@daevsoft/jetz/ui";
 
 p("Cart (", cartCount, ")");
 ```
@@ -2237,8 +2260,8 @@ p("Cart (", cartCount, ")");
 ### Script & Raw HTML Injection
 
 ```javascript
-import { addScript, html } from "jetz";
-import { div } from "jetz/ui";
+import { addScript, html } from "@daevsoft/jetz";
+import { div } from "@daevsoft/jetz/ui";
 
 // Dynamically load an external script with callback
 addScript("https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js", {
@@ -2246,7 +2269,7 @@ addScript("https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.brow
   onload: () => console.log("Confetti library loaded!")
 });
 
-// Render raw HTML safely wrapped in a Raw element
+// Insert an HTML string as elements. Nothing is sanitised: only use HTML you trust
 const RawBox = div(html("<strong>Formatted HTML snippet</strong>"));
 ```
 
@@ -2257,7 +2280,7 @@ const RawBox = div(html("<strong>Formatted HTML snippet</strong>"));
 Jetz provides convenient lightweight utility extensions:
 
 ```javascript
-import { range, flatMap, createList } from "jetz";
+import { range, flatMap, createList } from "@daevsoft/jetz";
 
 range(1, 4);                     // [1, 2, 3, 4]
 flatMap([1, [2, [3]], 4]);       // [1, 2, 3, 4]
@@ -2337,22 +2360,80 @@ addScript("/vendor/chart.js", {
 
 ### Error Handling & Diagnostics
 
-Jetz catches some errors on your behalf — a teardown that throws while a row is
-being released must not abort the rest of the cleanup sweep. Those errors go to
-`Jetz.reportError()`, which by default prints to `console.error`. Assign a
-handler once to route them into your own logging instead:
+What happens to an error depends on **when** it is thrown.
+
+| Where it is thrown | What happens |
+|---|---|
+| A component, `render()`, `computed()` or `loop()` row during the first render | `mount()` throws and **nothing is shown**, unless an `errorBoundary()` contains it. |
+| A `computed()`, `effect()`, reactive attribute, `watch()` or subscriber on a later change | Reported to `Jetz.errorHandler`; the page keeps its previous content. |
+| A new `loop()` row or `ifElse()` branch on a later change | Thrown from the line that wrote the state. The row or branch is missing. A failing branch can throw again on later, unrelated writes. |
+| `onMount()` | Thrown from `mount()`; the elements stay on the page. |
+| An event handler (`onclick`, …) | An ordinary browser error. Jetz does not catch it. |
+| `renderToString()` | Thrown to the caller. Use `try`/`catch` and answer with status 500. |
+| `Jetz.hydrate()` | Thrown. The server's HTML stays visible but is not interactive. |
+
+#### Error boundaries
+
+`errorBoundary(component, fallback)` renders `component`. If building or first rendering it throws, `fallback(error)` takes its place and the rest of the page carries on.
 
 ```javascript
-import { Jetz } from "jetz";
+import { Jetz, errorBoundary } from "@daevsoft/jetz";
+import { div, p } from "@daevsoft/jetz/ui";
+
+const Profile = () => {
+  const user = undefined;
+  return p(user.name); // throws
+};
+
+Jetz.mount(div(
+  p("Header"),
+  errorBoundary(Profile, error => p("This part failed to load."))
+), "#app"); // the header still shows
+```
+
+- Pass the component itself (`Profile`, or `() => Profile(props)`), not the result of calling it.
+- It covers everything rendered inside: nested components, `computed()`, `loop()` rows, `ifElse()` branches and `bind` mistakes.
+- Without a `fallback` nothing is shown.
+- The error goes to `Jetz.reportError()` with `info.source` set to `"errorBoundary"` and `info.component` to the function or class name.
+- It works in `renderToString()` too, where `onError` receives the error and the status stays `200`.
+- It does **not** cover event handlers, `onMount()` or later updates. To protect rows or branches added later, put the boundary inside them:
+
+```javascript
+import { errorBoundary, listOf, loop } from "@daevsoft/jetz";
+import { li, ul } from "@daevsoft/jetz/ui";
+
+const users = listOf({ id: 1, name: "Ana" });
+const Row = user => li(user.name.toUpperCase());
+
+const UserList = () => ul(
+  loop(users, user => user.id, user => errorBoundary(() => Row(user), () => li("Unreadable user")))
+);
+```
+
+#### Finding the line
+
+Errors keep their JavaScript stack, so the first frame in your own file is the line that threw. In a browser bundle that needs **source maps**: enable them in your bundler (Rspack: `devtool: "source-map"`), otherwise the stack points into the minified file. On the server no map is needed for unbundled code.
+
+Setting `Jetz.devtools = true` also records where each element was created, which `bind` errors quote. It captures a stack per element, so leave it off in production.
+
+#### Reporting
+
+Errors that Jetz catches go to `Jetz.reportError()`, which by default prints to `console.error`. Assign a
+handler once to route them into your own logging:
+
+```javascript
+import { Jetz } from "@daevsoft/jetz";
 
 Jetz.errorHandler = (error, info) => {
   myTracker.capture(error, { tags: { source: info.source } });
 };
 ```
 
-`info.source` names the Jetz path that caught it (`"effect cleanup"`,
+The handler does not receive errors that are thrown (rendering outside a boundary, hydration, event handlers); catch those yourself or listen to `window.onerror`.
+
+`info.source` names the Jetz path that caught it (`"state subscriber"`, `"effect cleanup"`,
 `"watch cleanup"`, …). Anything you catch yourself can be forwarded through the
-same sink, and a handler that throws is reported rather than swallowed:
+same sink:
 
 ```javascript
 try {
@@ -2453,7 +2534,16 @@ createServer(async (req, res) => {
     }
 
     const data = { title: 'Fruit', items: ['Apple', 'Mango'] };
-    const { html, head } = renderToString(App, { data, hydratable: true });
+    let page;
+    try {
+        page = renderToString(App, { data, hydratable: true });
+    } catch (error) {
+        // a component that throws must not crash the server
+        console.error(error);
+        res.statusCode = 500;
+        return res.end('Something went wrong');
+    }
+    const { html, head } = page;
 
     res.setHeader('content-type', 'text/html; charset=utf-8');
     res.end(`<!doctype html>
@@ -2587,16 +2677,7 @@ Jetz.use(new JetzDevtools());
 Jetz.mount(App, "#app");
 ```
 
-The project registers the plugin in its normal bootstrap, but it activates only
-when `?jetz-devtools` is present: open `/?jetz-devtools` or
-`/stress.html?jetz-devtools`. Remove the query parameter to run without
-instrumentation. In your own app, you can also register it unconditionally and
-let it check the URL:
-
-```javascript
-Jetz.use(new JetzDevtools());
-Jetz.mount(App, "#app");
-```
+The panel activates only when the page URL has `?jetz-devtools`, for example `/?jetz-devtools`. Without it, registering the plugin does nothing.
 
 Install the plugin only in development builds. Developer-source locations in
 error stacks depend on source maps being enabled by the consuming build. Set
@@ -2610,74 +2691,60 @@ a browser-DOM inspector. It does not evaluate or edit application state.
 
 ## Real-World Example: Calculator
 
-Here is how real Jetz applications compose state, collections, UI elements, and styling together.
-
-*(Adapted from the built-in [Calculator Demo](https://github.com/devarofi/jetz/blob/main/src/components/calculator/calculator.js))*:
+State, a keyed list, and inline styles in one small app. The [Calculator Demo](https://github.com/devarofi/jetz/blob/main/src/components/calculator/calculator.js) is a fuller version.
 
 ```javascript
-import { Jetz, stateOf, listOf, loop } from "jetz";
-import { div, h1, button, span, css } from "jetz/ui";
+import { Jetz, stateOf, listOf, loop } from "@daevsoft/jetz";
+import { div, h1, button, span, style } from "@daevsoft/jetz/ui";
 
-// 1. Reactive State & History Collection
+// 1. Reactive state and history
 const display = stateOf("0");
 const history = listOf();
-let currentInput = "0";
+let nextId = 1;
 
-function inputDigit(digit) {
-  currentInput = currentInput === "0" ? digit : currentInput + digit;
-  display.value = currentInput;
+function press(key) {
+  display.value = display.value === "0" ? key : display.value + key;
 }
 
 function clearAll() {
-  currentInput = "0";
   display.value = "0";
 }
 
-function evaluateResult() {
-  const result = String(eval(currentInput) || 0); // Simplified for illustration
-  history.push({ expr: currentInput, result });
-  currentInput = result;
+// adds up "12+3+4" without eval()
+function evaluate() {
+  const expr = display.value;
+  const result = String(expr.split("+").reduce((sum, part) => sum + Number(part), 0));
+  history.push({ id: nextId++, expr, result });
   display.value = result;
 }
 
-// 2. Composable UI Tree
+// 2. Composable UI tree
 export function CalculatorApp() {
+  const key = label => button(label, { onclick: () => press(label) });
+
   return div(
-    css`max-width: 380px; margin: 40px auto; padding: 20px; font-family: sans-serif;`,
+    style`max-width: 380px; margin: 40px auto; font-family: sans-serif;`,
     h1("Jetz Calculator"),
 
-    // Screen display: bound to `display` state
+    // the screen follows `display`
+    div(style`background: #1e293b; color: #fff; font-size: 32px; padding: 16px; text-align: right;`, display),
+
     div(
-      css`background: #1e293b; color: #fff; font-size: 32px; padding: 16px; text-align: right; border-radius: 8px;`,
-      display
+      style`display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px;`,
+      key("7"), key("8"), key("9"), button("C", { onclick: clearAll }),
+      key("4"), key("5"), key("6"), key("+"),
+      key("1"), key("2"), key("3"), button("=", { onclick: evaluate }),
+      key("0")
     ),
 
-    // Keypad Grid
     div(
-      css`display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px;`,
-      button("7", { onclick: () => inputDigit("7") }),
-      button("8", { onclick: () => inputDigit("8") }),
-      button("9", { onclick: () => inputDigit("9") }),
-      button("C", { onclick: clearAll }),
-
-      button("4", { onclick: () => inputDigit("4") }),
-      button("5", { onclick: () => inputDigit("5") }),
-      button("6", { onclick: () => inputDigit("6") }),
-      button("=", { onclick: evaluateResult })
-    ),
-
-    // History Panel: reactive loop
-    div(
-      css`margin-top: 20px; border-top: 1px solid #ccc; padding-top: 12px;`,
       span("History:"),
-      loop(history, item => item.expr, item => (
-        div(span(`${item.expr} = `), span(item.result))
-      ))
+      loop(history, item => item.id, item => div(span(`${item.expr} = `), span(item.result)))
     )
   );
 }
 
-Jetz.mount(CalculatorApp(), document.body);
+Jetz.mount(CalculatorApp, "#app");
 ```
 
 ---
@@ -2723,7 +2790,7 @@ Jetz.mount(CalculatorApp(), document.body);
 * [`watch(source, fn, options)`](#14-explicit-watchers-watch-untrack): Watch one source for `(newValue, oldValue)`, with `onCleanup`, `immediate` and `once`.
 * [`untrack(fn)`](#14-explicit-watchers-watch-untrack): Read states inside `fn` without subscribing to them.
 * [`state.peek()` / `state.getValue()`](#reading-without-subscribing): Untracked read of a single state.
-* [`batch(fn)`](#13-deferred-tasks-defer): Coalesce state notifications and reactive updates until the callback finishes.
+* [`batch(fn)`](#batching-state-updates): Coalesce state notifications and reactive updates until the callback finishes.
 * [`listen(callback)`](#11-reactive-listeners-listen): Reactive inline listener attached to element.
 * [`css(...)`](#reactive-classes): Class attribute; the function form `css(() => …)` re-evaluates on state change.
 * [`style(...)`](#reactive-styles): Style attribute from an object or a `style\`…\`` css block; interpolations stay reactive.
@@ -2736,7 +2803,7 @@ Jetz.mount(CalculatorApp(), document.body);
 
 ### Collections & Reconciliation
 * [`listOf(...items)`](#6-reactive-collections-listof-sequenceof): Reactive array with helper mutation methods.
-* [`sequenceOf(...items)`](#6-reactive-collections-listof-sequenceof): Reactive unique sequence array.
+* [`sequenceOf(...items)`](#6-reactive-collections-listof-sequenceof): Reactive list in which equal values stay separate items.
 * [`loop(list, keyFn, renderFn)`](#7-keyed-list-reconciliation-loop): Key-reconciled list rendering.
 * [`list.transform(fn)`, `replaceAt()`, `updateAt()`](#complete-liststate-api): In-place item swaps that re-render keyed views.
 * [`element.disposeBindings()`](#manual-cleanup-disposebindings): Release every reactive binding of an element and its subtree.
@@ -2759,12 +2826,13 @@ Jetz.mount(CalculatorApp(), document.body);
 * [`Router`, `route`](#router--link-navigation): Dynamic SPA client routing.
 * [`link`, `asLink`, `asBackLink`](#router--link-navigation): Route navigation helpers.
 * [`Middleware`, `middleware`](#route-middlewares): Navigation guards.
-* [`JetzSession`, `sessionOf`](#session-storage-jetzsession-sessionof): Reactive session store.
+* [`JetzSession`, `sessionOf`](#session-storage-jetzsession-sessionof): Session store.
 * [`Dispatcher`](#dispatcher-pattern): Action dispatcher with subscriptions, ordered fan-out, and `waitFor()` dependencies.
 * [`JetzDevtools`](#jetz-devtools): Opt-in Shadow DOM inspector for the element/component tree and runtime errors.
 
 ### Application & Utilities
 * [`Jetz.mount(App, container)`](#quick-start): Mount application to DOM.
+* [`errorBoundary(component, fallback)`](#error-handling--diagnostics): Show a fallback where rendering fails.
 * [`Jetz.hydrate(App, container)`](#server-side-rendering--hydration): Take over server-rendered HTML.
 * [`renderToString`, `renderDocument`, `serialize`](#server-side-rendering--hydration): Server rendering, from `@daevsoft/jetz/server`.
 * [`isServer`, `clientOnly`](#browser-only-code): Separate browser-only code.
@@ -2786,7 +2854,7 @@ Jetz.mount(CalculatorApp(), document.body);
 
 ## Testing
 
-Jetz is backed by three test suites covering all features, reactivity, and browser environments:
+The repository has a unit suite and three browser suites:
 
 ```bash
 # 1. Fast unit suite (Vitest + jsdom)
@@ -2798,8 +2866,11 @@ pnpm test:smoke
 # 3. Built pages assertion suite (Rspack bundle verification)
 pnpm test:pages
 
-# Run all suites together:
+# The three above together:
 pnpm test
+
+# Memory retention (Puppeteer)
+pnpm test:memory
 ```
 
 ---
@@ -2831,7 +2902,7 @@ The shippable npm package is located under `packages/jetz`:
 ```bash
 cd packages/jetz
 
-# Validate exports and generate TypeScript stubs
+# Check that the type declarations cover every export
 npm run check-exports
 
 # Publish package

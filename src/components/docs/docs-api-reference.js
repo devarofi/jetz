@@ -75,6 +75,8 @@ const SECTIONS = [
                 'import { Jetz } from "@daevsoft/jetz";\nimport { Router, route } from "@daevsoft/jetz/router";\n\nconst router = new Router(route("/", Home));\nJetz.use(router);\nJetz.mount(() => div(router.browser()), "#app");'],
             ["Jetz.style(css)", "Add a CSS stylesheet to the page.",
                 'import { Jetz } from "@daevsoft/jetz";\n\nJetz.style(".notice { color: teal; }");'],
+            ["errorBoundary", "Show a fallback where a component fails to render, so the rest of the page stays. Covers the first render, not event handlers or later updates.",
+                'import { Jetz, errorBoundary } from "@daevsoft/jetz";\nimport { div, p } from "@daevsoft/jetz/ui";\n\nconst Profile = () => { throw new Error("boom"); };\n\nJetz.mount(div(p("Header"), errorBoundary(Profile, error => p("Failed: " + error.message))), "#app");'],
             ["Jetz.errorHandler", "Collect the errors Jetz already catches, instead of only logging them to the console.",
                 'import { Jetz } from "@daevsoft/jetz";\n\nJetz.errorHandler = (error, info) => {\n  console.warn(info.source, error); // "effect cleanup", "watch cleanup", ...\n};\n\n// Forward anything you catch yourself:\nJetz.reportError(new Error("offline"), { source: "bootstrap" });'],
             ["Jetz.allowUnsafeUrls", "Blocking of javascript:, vbscript: and data:text/html URLs in href, src and action is on by default; set true to allow them.",

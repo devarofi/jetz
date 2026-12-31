@@ -69,7 +69,16 @@ export function DocsSsr() {
                 "    }\n" +
                 "\n" +
                 "    const data = { title: 'Fruit', items: ['Apple', 'Mango'] };\n" +
-                "    const { html, head } = renderToString(App, { data, hydratable: true });\n" +
+                "    let page;\n" +
+                "    try {\n" +
+                "        page = renderToString(App, { data, hydratable: true });\n" +
+                "    } catch (error) {\n" +
+                "        // a component that throws must not crash the server\n" +
+                "        console.error(error);\n" +
+                "        res.statusCode = 500;\n" +
+                "        return res.end('Something went wrong');\n" +
+                "    }\n" +
+                "    const { html, head } = page;\n" +
                 "\n" +
                 "    res.setHeader('content-type', 'text/html; charset=utf-8');\n" +
                 "    res.end(`<!doctype html>\n" +

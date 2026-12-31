@@ -594,6 +594,16 @@ export declare const _else: any;
 export declare function _show(condition: () => boolean): any;
 
 /**
+ * Renders `component`, and shows `fallback(error)` in its place when building or
+ * first rendering it throws. Errors from event handlers, onMount() and later
+ * updates are not covered. The error is passed to `Jetz.reportError()`.
+ */
+export declare function errorBoundary(
+    component: (() => unknown) | (new () => Component) | Component | JetzElement,
+    fallback?: ((error: any) => unknown) | JetzElement | string | null
+): JetzElement;
+
+/**
  * Inline conditional evaluator. Swaps branches in place without wrapper elements.
  */
 export declare function ifElse(
