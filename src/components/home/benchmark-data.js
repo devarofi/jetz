@@ -3,8 +3,8 @@ export const BENCHMARK = {
     "env": {
         "date": "2027-01-01",
         "jetz": "1.7.0",
-        "commit": "955a8e1",
-        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz x1",
+        "commit": "caa0b27",
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz x1",
         "os": "linux 6.18.44-fc-v5796",
         "browser": "HeadlessChrome/158.0.8127.0",
         "samples": 15
@@ -14,103 +14,103 @@ export const BENCHMARK = {
             "id": "startup",
             "label": "Startup · mount + 1,000 rows",
             "ms": {
-                "vanilla": 17.03,
-                "jetz": 43.37,
-                "react": 51.32,
-                "vue": 50.17
+                "vanilla": 15.27,
+                "jetz": 35.85,
+                "react": 44.44,
+                "vue": 43.84
             }
         },
         {
             "id": "create1k",
             "label": "Create 1,000 rows",
             "ms": {
-                "vanilla": 14.45,
-                "jetz": 72.83,
-                "react": 27.35,
-                "vue": 33.01
+                "vanilla": 13.36,
+                "jetz": 58.47,
+                "react": 24.17,
+                "vue": 29.03
             }
         },
         {
             "id": "create10k",
             "label": "Create 10,000 rows",
             "ms": {
-                "vanilla": 194.14,
-                "jetz": 594.69,
-                "react": 904.96,
-                "vue": 530.75
+                "vanilla": 175.11,
+                "jetz": 515.82,
+                "react": 807.18,
+                "vue": 503.27
             }
         },
         {
             "id": "replace10k",
             "label": "Replace all 10,000 rows",
             "ms": {
-                "vanilla": 260.28,
-                "jetz": 663.54,
-                "react": 1106.84,
-                "vue": 621.23
+                "vanilla": 227.39,
+                "jetz": 603.83,
+                "react": 823.74,
+                "vue": 559.2
             }
         },
         {
             "id": "partial10k",
             "label": "Update every 10th row · 10,000",
             "ms": {
-                "vanilla": 1.96,
-                "jetz": 7.59,
-                "react": 82.95,
-                "vue": 220.19
+                "vanilla": 1.9,
+                "jetz": 7.16,
+                "react": 67.52,
+                "vue": 195.49
             }
         },
         {
             "id": "select10k",
             "label": "Select one row · 10,000",
             "ms": {
-                "vanilla": 0.43,
-                "jetz": 0.53,
-                "react": 86.81,
-                "vue": 213.57
+                "vanilla": 0.42,
+                "jetz": 0.55,
+                "react": 66.96,
+                "vue": 200.74
             }
         },
         {
             "id": "swap10k",
             "label": "Swap rows 2 and 999 · 10,000",
             "ms": {
-                "vanilla": 0.54,
-                "jetz": 14.58,
-                "react": 112.58,
-                "vue": 207.3
+                "vanilla": 0.51,
+                "jetz": 13.03,
+                "react": 87.35,
+                "vue": 194.14
             }
         },
         {
             "id": "remove10k",
             "label": "Remove one row · 10,000",
             "ms": {
-                "vanilla": 0.49,
-                "jetz": 0.67,
-                "react": 94.59,
-                "vue": 218.74
+                "vanilla": 0.48,
+                "jetz": 0.71,
+                "react": 76.7,
+                "vue": 219.9
             }
         },
         {
             "id": "clear10k",
             "label": "Clear 10,000 rows",
             "ms": {
-                "vanilla": 118.39,
-                "jetz": 182.5,
-                "react": 232.08,
-                "vue": 190.26
+                "vanilla": 124.4,
+                "jetz": 159.79,
+                "react": 214.93,
+                "vue": 182.73
             }
         }
     ],
     "gzipKb": {
         "vanilla": 0.7,
-        "jetz": 19.8,
+        "jetz": 19.9,
         "react": 68.1,
         "vue": 25.9
     },
     "heapMb": {
-        "vanilla": 7,
-        "jetz": 71.1,
-        "react": 52.6,
-        "vue": 66.1
+        "vanilla": 7.8,
+        "jetz": 60.9,
+        "react": 53.3,
+        "vue": 66.9
     }
 };
