@@ -1234,9 +1234,6 @@ class JetzElement {
 	// Lazily allocated: most elements never hide(), never touch the imperative
 	// .style API and carry no render hooks, so three eager {} objects per
 	// element were pure GC pressure across large renders.
-	oldStyle = null;
-	_styleTarget = null;
-	_styleProxy = null;
 	get style() {
 		// Most elements never use the imperative style API; pay Proxy cost only on access.
 		if (!this._styleProxy) {
@@ -1269,23 +1266,14 @@ class JetzElement {
 	/** Reactive bindings created for this element (listeners, subscriptions, containers). */
 	#disposers = null;
 	/** Scope this element was rendered in by a `loop()` item, if any. */
-	__scope = null;
-	_listener = null;
 	get listener() { return this._listener ?? (this._listener = []); }
 	set listener(value) { this._listener = value; }
 	parent;
-	position;
-	childPosition = 0;
 	/** Render hooks (`onRendered`/`onStart`); allocated only when used. */
-	lifecycles = null;
-	_collectionConditionalChild = null;
 	get collectionConditionalChild() { return this._collectionConditionalChild ?? (this._collectionConditionalChild = []); }
 	set collectionConditionalChild(value) { this._collectionConditionalChild = value; }
-	renderPosition = 0; // 0 parent, 1 after, 2 before
 	/** Component lifecycle context attached by Component rendering. */
-	lifecycle = null;
 	/** Set by errorBoundary(): builds the view shown when rendering this element throws. */
-	boundary = null;
 	/** Helper calls made before render() that need the real element. */
 	#queued = null;
 	attachLifecycle(context) {
@@ -2328,6 +2316,21 @@ class JetzElement {
 		return element.$;
 	}
 }
+// Rarely written fields live on the prototype: an element pays for one only once
+// it is actually set, which matters with hundreds of thousands of wrappers.
+JetzElement.prototype.oldStyle = null;
+JetzElement.prototype._styleTarget = null;
+JetzElement.prototype._styleProxy = null;
+JetzElement.prototype.__scope = null;
+JetzElement.prototype._listener = null;
+JetzElement.prototype.position = undefined;
+JetzElement.prototype.childPosition = 0;
+JetzElement.prototype.lifecycles = null;
+JetzElement.prototype._collectionConditionalChild = null;
+JetzElement.prototype.renderPosition = 0;
+JetzElement.prototype.lifecycle = null;
+JetzElement.prototype.boundary = null;
+
 class Jetz {
 	/**
 	 * When true, elements remember the stack that created them, so a binding error
@@ -2686,13 +2689,19 @@ class StyleState {
  * Reactive state container. Bind it to attributes/children to keep the DOM
  * in sync; call `setState` (or set `.value`) to update all bound containers.
  */
+const _defaultStateHandler = { get(obj, prop) { return obj[prop] }, set(obj) { } };
+const _computedStateHandler = {
+	get(obj) { return obj.getValue(); },
+	set(obj, val) { obj.setState(val); return true; }
+};
+
 class State {
 
 	#value;
 	container = [];
 	#handler;
 	#subscribers = [];
-	constructor(value, handler = { get(obj, prop) { return obj[prop] }, set(obj) { } }) {
+	constructor(value, handler = _defaultStateHandler) {
 		this.#value = value;
 		this.#handler = handler;
 	}
@@ -4599,79 +4608,48 @@ function computed(computeFn) {
 		else track();
 	}
 
+	// runs computeFn while collecting the states it reads
+	function collect() {
+		_computing = true;
+		_deps.forEach(dep => dep.unsubscribe(scheduleTrack));
+		_deps.clear();
+
+		const prevTracking = _trackingEffect;
+		_trackingEffect = _deps;
+		try {
+			return computeFn();
+		} finally {
+			_trackingEffect = prevTracking;
+			_computing = false;
+			// keep the dependencies read before a throw: a failed recompute must
+			// not leave the computed permanently detached from its sources
+			_deps.forEach(dep => dep.subscribe(scheduleTrack));
+		}
+	}
+
+	let derivedState = null;
 	function track() {
 		// Prevent circular recomputation
 		if (_computing) return;
-		_computing = true;
-
-		// Unsubscribe from the previous dependency set
-		_deps.forEach(dep => dep.unsubscribe(scheduleTrack));
-		_deps.clear();
-
-		// Collect dependencies by tracking State.value reads
-		const prevTracking = _trackingEffect;
-		_trackingEffect = _deps;
-		let result;
-		try {
-			result = computeFn();
-		} finally {
-			_trackingEffect = prevTracking;
-			_computing = false;
-			// keep the dependencies read before a throw: a failed recompute must
-			// not leave the computed permanently detached from its sources
-			_deps.forEach(dep => dep.subscribe(scheduleTrack));
-		}
-
-		return result;
-	}
-
-let initialValue;
-try {
-	initialValue = track();
-} catch (error) {
-	_deps.forEach(dep => dep.unsubscribe(scheduleTrack));
-	_deps.clear();
-	throw error;
-}
-// Create a proper State wrapper that always has .value getter
-const derivedState = new State(initialValue, {
-	get(obj) {
-		return obj.getValue();
-	},
-	set(obj, val) {
-		obj.setState(val);
-		return true;
-	}
-});
-
-	// Override the recompute to update the state
-	const originalTrack = track;
-	track = function () {
-		_computing = true;
-
-		_deps.forEach(dep => dep.unsubscribe(scheduleTrack));
-		_deps.clear();
-
-		const prevTracking = _trackingEffect;
-		_trackingEffect = _deps;
-		let result;
-		try {
-			result = computeFn();
-		} finally {
-			_trackingEffect = prevTracking;
-			_computing = false;
-			// keep the dependencies read before a throw: a failed recompute must
-			// not leave the computed permanently detached from its sources
-			_deps.forEach(dep => dep.subscribe(scheduleTrack));
-		}
-
+		const result = collect();
 		// An unchanged primitive has nothing to repaint or announce. Objects and
 		// functions always notify: they may have been mutated in place.
 		const unchanged = (result === null || (typeof result !== 'object' && typeof result !== 'function'))
 			&& Object.is(result, derivedState.peek());
 		if (!unchanged) derivedState.value = result;
 		return result;
-	};
+	}
+
+let initialValue;
+try {
+	initialValue = collect();
+} catch (error) {
+	_deps.forEach(dep => dep.unsubscribe(scheduleTrack));
+	_deps.clear();
+	throw error;
+}
+// a State wrapper, so the result always has a .value getter
+derivedState = new State(initialValue, _computedStateHandler);
 
 	// Scope teardown: drop every dependency subscription this computed holds.
 	// Registered whenever the computed is created inside a managed render - a
