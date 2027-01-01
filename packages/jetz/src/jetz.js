@@ -497,22 +497,25 @@ function isSpecialChild(val) {
 }
 
 function createElement(tag, ...args) {
-    // Most calls have no nested arrays: skip the flattening pass and its allocations.
-    let flattened = args;
-    for (let i = 0; i < args.length; i++) {
-        if (Array.isArray(args[i])) { flattened = flatMap(args); break; }
-    }
-    let attr = {};
-    const children = [];
+	// Most calls have no nested arrays: skip the flattening pass and its allocations.
+	let flattened = args;
+	for (let i = 0; i < args.length; i++) {
+		if (Array.isArray(args[i])) { flattened = flatMap(args); break; }
+	}
+	let attr = null;
+	let count = 0;
 
-    // Single linear pass; never shift the remaining array with splice().
-    for (let i = 0; i < flattened.length; i++) {
-        const arg = flattened[i];
-        if (arg == null) { children.push(arg); continue; }
-        if (isPlainObject(arg) && !isSpecialChild(arg)) attr = mergeObject(attr, arg);
-        else children.push(arg);
-    }
-    return new JetzElement(tag, attr, ...children);
+	// compact the children in place: attribute objects are merged out
+	for (let i = 0; i < flattened.length; i++) {
+		const arg = flattened[i];
+		if (arg != null && typeof arg === 'object' && isPlainObject(arg) && !isSpecialChild(arg)) {
+			attr = mergeObject(attr ?? {}, arg);
+		} else flattened[count++] = arg;
+	}
+	if (count !== flattened.length) flattened.length = count;
+	const element = new JetzElement(tag, attr);
+	element.children = flattened;
+	return element;
 }
 /**
  * Active component lifecycle context while a component's render() executes.
@@ -535,7 +538,7 @@ let _trackingEffect = null;
  * before; a scope nested in another one is owned by it and disposed with it.
  */
 class ReactiveScope {
-	#disposers = new Set();
+	_disposers = new Set();
 	#disposed = false;
 	/** True when an enclosing scope already releases this one. */
 	owned = false;
@@ -552,15 +555,15 @@ class ReactiveScope {
 		if (typeof disposer !== 'function') return;
 		// registering into a scope that already closed runs the teardown at once
 		if (this.#disposed) { disposer(); return; }
-		this.#disposers.add(disposer);
+		this._disposers.add(disposer);
 	}
 	dispose() {
 		if (this.#disposed) return;
 		this.#disposed = true;
-		this.#disposers.forEach(disposer => {
+		this._disposers.forEach(disposer => {
 			try { disposer(); } catch (error) { console.error(error); }
 		});
-		this.#disposers.clear();
+		this._disposers.clear();
 	}
 }
 /** Scope collecting teardown work for the render currently in progress. */
@@ -1229,7 +1232,9 @@ class JetzElement {
 	// element rendered
 	o;
 	tagName;
-	attributes;
+	// created on first access: most elements have no attributes at all
+	get attributes() { return this._attributes ??= {}; }
+	set attributes(value) { this._attributes = value; }
 	children;
 	// Lazily allocated: most elements never hide(), never touch the imperative
 	// .style API and carry no render hooks, so three eager {} objects per
@@ -1260,11 +1265,7 @@ class JetzElement {
 		this._styleProxy = null;
 	}
 	// Allocate these collections only when reactive/class bindings are used.
-	#classParts = null;
-	#classUnsubs = null;
-	#classPartsTeardown = null;
 	/** Reactive bindings created for this element (listeners, subscriptions, containers). */
-	#disposers = null;
 	/** Scope this element was rendered in by a `loop()` item, if any. */
 	get listener() { return this._listener ?? (this._listener = []); }
 	set listener(value) { this._listener = value; }
@@ -1275,7 +1276,6 @@ class JetzElement {
 	/** Component lifecycle context attached by Component rendering. */
 	/** Set by errorBoundary(): builds the view shown when rendering this element throws. */
 	/** Helper calls made before render() that need the real element. */
-	#queued = null;
 	attachLifecycle(context) {
 		this.lifecycle = context;
 		context.entry = this;
@@ -1296,7 +1296,7 @@ class JetzElement {
 
 	constructor(tag, attributes, ...children) {
 		this.tagName = tag;
-		this.attributes = attributes;
+		this._attributes = attributes;
 		this.children = children;
 		if (Jetz.isObservingDevtools) Jetz.emitDevtoolsEvent({
 			type: 'create',
@@ -1318,10 +1318,10 @@ class JetzElement {
 	 */
 	#bindTeardown(disposer) {
 		const entry = () => {
-			if (!this.#disposers.delete(entry)) return;
+			if (!this._disposers.delete(entry)) return;
 			try { disposer(); } catch (error) { console.error(error); }
 		};
-		(this.#disposers ??= new Set()).add(entry);
+		(this._disposers ??= new Set()).add(entry);
 		registerDisposable(entry);
 	}
 	/**
@@ -1340,7 +1340,7 @@ class JetzElement {
 	/** Releases only this element's own bindings (not its subtree). */
 	#releaseBindings() {
 		if (Jetz.isObservingDevtools) Jetz.emitDevtoolsEvent({ type: 'dispose', element: this });
-		this.#disposers?.forEach(entry => entry());
+		this._disposers?.forEach(entry => entry());
 		this.#unbindClassParts();
 		disposeViewScope(this);
 		// the static remount registry is a strong root; drop entries owned by a
@@ -1351,16 +1351,6 @@ class JetzElement {
 			if (typeof child?.disposeBindings === 'function') child.disposeBindings();
 		});
 		this._collectionConditionalChild = null;
-	}
-	#atLifecycles(main) {
-		if (this.lifecycles?.onStart) {
-			this.lifecycles.onStart();
-		}
-		main()
-		// re-read: main() may install the hook (render() wires onRendered)
-		if (this.lifecycles?.onRendered) {
-			Jetz.addRenderedEffect(this.lifecycles.onRendered);
-		}
 	}
 	triggerCondition() {
 		this.collectionConditionalChild.forEach(condition => {
@@ -1413,7 +1403,7 @@ class JetzElement {
 		this._styleProxy = null;
 		this.oldStyle = view.oldStyle;
 		this.lifecycles = view.lifecycles;
-		this.#queued = view.#queued;
+		this._queued = view._queued;
 		this.lifecycle = view.lifecycle;
 		if (this.lifecycle) this.lifecycle.entry = this;
 		if (view.__scope) adoptScope(this, view.__scope);
@@ -1431,35 +1421,36 @@ class JetzElement {
 		// The item scope is untouched: it belongs to the render call that created
 		// this element, not to this element's own node.
 		if (this.o) {
-				this.#disposers?.forEach(entry => entry());
+				this._disposers?.forEach(entry => entry());
 			this.#unbindClassParts();
 		}
-		this.#atLifecycles(() => {
-			const claimed = _hydration?.element(
-				parent?.o ?? (_hydration.roots.has(this) ? _hydration.target : null), this.tagName);
-			this.o = claimed ?? document.createElement(this.tagName);
-			this.assignAttributes();
-			this.assignChildren();
-			if (this.tagName === 'select') this.#keepSelectValue();
-			this.initStyle();
-			this.initListener();
-			this.#queued?.forEach(apply => apply());
-			this.o.$ = this;
-			if (Jetz.isObservingDevtools) Jetz.emitDevtoolsEvent({ type: 'render', element: this });
-			// class components fire their own onMount/onRendered once their
-			// element exists; function components registered through context
-			if (this.lifecycle) {
-				const component = this.lifecycle.component;
-				if (component && component.constructor.prototype.hasOwnProperty('onRendered')) {
-					const hooks = this.lifecycles ??= {};
-					const prevHook = hooks.onRendered;
-					hooks.onRendered = () => {
-						prevHook?.();
-						component.onRendered();
-					};
-				}
+		if (this.lifecycles?.onStart) this.lifecycles.onStart();
+		const claimed = _hydration?.element(
+			parent?.o ?? (_hydration.roots.has(this) ? _hydration.target : null), this.tagName);
+		this.o = claimed ?? document.createElement(this.tagName);
+		this.assignAttributes();
+		this.assignChildren();
+		if (this.tagName === 'select') this.#keepSelectValue();
+		this.initStyle();
+		this.initListener();
+		this._queued?.forEach(apply => apply());
+		this.o.$ = this;
+		if (Jetz.isObservingDevtools) Jetz.emitDevtoolsEvent({ type: 'render', element: this });
+		// class components fire their own onMount/onRendered once their
+		// element exists; function components registered through context
+		if (this.lifecycle) {
+			const component = this.lifecycle.component;
+			if (component && component.constructor.prototype.hasOwnProperty('onRendered')) {
+				const hooks = this.lifecycles ??= {};
+				const prevHook = hooks.onRendered;
+				hooks.onRendered = () => {
+					prevHook?.();
+					component.onRendered();
+				};
 			}
-		})
+		}
+		if (this.lifecycles?.onRendered) Jetz.addRenderedEffect(this.lifecycles.onRendered);
+
 		// if the element is attached to the document right away, mount now
 		if (this.o && this.o.isConnected && this.lifecycle) {
 			this.lifecycle.runMount();
@@ -1491,9 +1482,9 @@ class JetzElement {
 		return this;
 	}
 	assignAttributes() {
-		for (const attr in this.attributes) {
-			if (Object.hasOwnProperty.call(this.attributes, attr)) {
-				const attrValue = this.attributes[attr];
+		for (const attr in this._attributes) {
+			if (Object.hasOwnProperty.call(this._attributes, attr)) {
+				const attrValue = this._attributes[attr];
 				if (isEventAttribute(attr)) {
 					// only functions become listeners: a string handler would be
 					// compiled by the browser from whatever data reached the key
@@ -1672,10 +1663,10 @@ class JetzElement {
 				element.setPrevious(childPrev);
 		}
 	}
-	append(child, ...children) {
+	append(child) {
 		if (child === null || child === undefined) return this;
-		if (children.length > 0) {
-			this.#appendChildren([child, ...children]);
+		if (arguments.length > 1) {
+			this.#appendChildren(Array.from(arguments));
 			return this;
 		}
 		// Fast path for static text, the most common child in large renders.
@@ -1915,7 +1906,7 @@ class JetzElement {
 			child => !(child instanceof IfElse)) ?? null;
 	}
 	#later(apply) {
-		(this.#queued ??= []).push(apply);
+		(this._queued ??= []).push(apply);
 	}
 	/**
 	 * Edits a plain-text class list before render. False when the classes are
@@ -2016,8 +2007,8 @@ class JetzElement {
 		// index's subscription alive while a second one was added at the new
 		// index: subscriber counts grew with every shift and each stale compose
 		// callback kept recomputing (and retaining the element).
-		const oldParts = this.#classParts ?? [];
-		const oldUnsubs = this.#classUnsubs ?? [];
+		const oldParts = this._classParts ?? [];
+		const oldUnsubs = this._classUnsubs ?? [];
 		const newUnsubs = [];
 		
 		newParts.forEach((part, i) => {
@@ -2033,21 +2024,21 @@ class JetzElement {
 			}
 			// New or moved part - subscribe a fresh compose
 			const compose = () => this.#setClassAttribute(
-				this.#classParts.map(p => (p instanceof State ? p.getValue() : p))
+				this._classParts.map(p => (p instanceof State ? p.getValue() : p))
 			);
 			part.subscribe(compose);
 			newUnsubs.push(() => part.unsubscribe(compose));
 		});
 		
 		// One shared teardown entry for the whole class attribute: rebinds used
-		// to push a fresh entry into #disposers per part per call, which grew
+		// to push a fresh entry into _disposers per part per call, which grew
 		// without bound when a listen() recomposed the class on every change.
-		if (!this.#classPartsTeardown) {
-			this.#classPartsTeardown = () => {
-				this.#classPartsTeardown = null;
+		if (!this._classPartsTeardown) {
+			this._classPartsTeardown = () => {
+				this._classPartsTeardown = null;
 				this.#unbindClassParts();
 			};
-			this.#bindTeardown(this.#classPartsTeardown);
+			this.#bindTeardown(this._classPartsTeardown);
 		}
 		
 		// Unsubscribe every slot whose part is not reused at that index
@@ -2057,22 +2048,22 @@ class JetzElement {
 			}
 		});
 		
-		this.#classParts = newParts;
-		this.#classUnsubs = newUnsubs;
+		this._classParts = newParts;
+		this._classUnsubs = newUnsubs;
 		
 		// Initial compose
 		this.#setClassAttribute(
-			this.#classParts.map(part => (part instanceof State ? part.getValue() : part))
+			this._classParts.map(part => (part instanceof State ? part.getValue() : part))
 		);
 	}
 	#unbindClassParts() {
-		this.#classUnsubs?.forEach(off => off?.());
-		this.#classUnsubs = null;
-		this.#classParts = null;
-		this.#classPartsTeardown = null;
+		this._classUnsubs?.forEach(off => off?.());
+		this._classUnsubs = null;
+		this._classParts = null;
+		this._classPartsTeardown = null;
 	}
 	#setClassAttribute(value) {
-		// `value` is already flat (produced by `#classParts.map(...)`), but each
+		// `value` is already flat (produced by `_classParts.map(...)`), but each
 		// entry can still be a multi-class string like 'a-1 b-2', so it has to be
 		// split on whitespace the way `addClass` does. Done with an index loop +
 		// charCode scanning: no regex engine, no intermediate filter/flatMap
@@ -2330,6 +2321,12 @@ JetzElement.prototype._collectionConditionalChild = null;
 JetzElement.prototype.renderPosition = 0;
 JetzElement.prototype.lifecycle = null;
 JetzElement.prototype.boundary = null;
+JetzElement.prototype._attributes = null;
+JetzElement.prototype._classParts = null;
+JetzElement.prototype._classUnsubs = null;
+JetzElement.prototype._classPartsTeardown = null;
+JetzElement.prototype._disposers = null;
+JetzElement.prototype._queued = null;
 
 class Jetz {
 	/**
@@ -2698,9 +2695,12 @@ const _computedStateHandler = {
 class State {
 
 	#value;
-	container = [];
 	#handler;
-	#subscribers = [];
+	// both lists start empty and are created on first use, sized to what they
+	// hold: pushing onto `[]` reserves room for many entries that never come
+	#subscribers = null;
+	get container() { return this._container ??= []; }
+	set container(value) { this._container = value; }
 	constructor(value, handler = _defaultStateHandler) {
 		this.#value = value;
 		this.#handler = handler;
@@ -2736,22 +2736,25 @@ class State {
 			// Reuse an existing Text node only while it is still unparented.
 			// A State may be bound in several trees at once; handing the same
 			// node to a second parent would detach it from the first one.
-			const existingText = this.container.find(c => c instanceof Text && c.parentNode == null && !c.jetzHeld);
+			const existingText = this._container?.find(c => c instanceof Text && c.parentNode == null && !c.jetzHeld);
 			const claimed = _hydration && parent?.o
 				? _hydration.text(parent.o, this.#value === undefined ? '' : String(this.#value))
 				: null;
 			element = claimed ?? existingText ?? new Text(this.#value);
 		}
-		this.container.push(element);
+		if (this._container?.length) this._container.push(element);
+		else this._container = [element];
 		return element;
 	}
 	/** Registers a listener invoked as `listener(newValue, oldValue)` on every change. */
 	subscribe(listener) {
-		if (typeof listener === 'function') this.#subscribers.push(listener);
+		if (typeof listener !== 'function') return this;
+		if (this.#subscribers?.length) this.#subscribers.push(listener);
+		else this.#subscribers = [listener];
 		return this;
 	}
 	unsubscribe(listener) {
-		this.#subscribers = this.#subscribers.filter(fn => fn !== listener);
+		this.#subscribers = this.#subscribers?.filter(fn => fn !== listener) ?? null;
 		return this;
 	}
 	/**
@@ -2759,7 +2762,7 @@ class State {
 	 * length, so a test that observes retention cannot retain anything itself.
 	 */
 	get subscriberCount() {
-		return this.#subscribers.length;
+		return this.#subscribers?.length ?? 0;
 	}
 	setState(newValue) {
 		const oldValue = this.#value;
@@ -2802,7 +2805,7 @@ class State {
 			}
 			return container;
 		});
-		this.#subscribers.forEach(fn => {
+		this.#subscribers?.forEach(fn => {
 			try {
 				fn(this.#value, oldValue);
 			} catch (error) {
