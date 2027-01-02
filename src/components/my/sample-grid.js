@@ -1,5 +1,6 @@
+import "../../demo.css";
 
-import { button, div, h2, main, p, span } from "../../lib/jetz-ui.js";
+import { button, div, h1, main, p, span } from "../../lib/jetz-ui.js";
 import DataGrid, { RestDataSource } from "../../rocket-ui/datagrid.js";
 import { cell } from "../../rocket-ui/rocket-base.js";
 
@@ -100,11 +101,11 @@ const actions = div({ class: 'bar' },
     button({ onclick: () => alert(JSON.stringify(grid.selectedRows().map((r) => r.name))) }, 'Show selected'),
 );
 
-export const SampleGrid = main(
-    h2({}, 'Products'),
+export const SampleGrid = main({ class: 'grid-demo' },
+    h1({}, 'Products'),
     p({}, 'Local JSON data – sort, filter, group, page, select, edit, add, delete. No server involved.'),
     actions,
-    grid,
+    div({ class: 'grid-scroll' }, grid),
 );                    // as a child, or DataGrid.mount('#app', {...})
 // grid.refresh();               // grid is also the control API
 // grid.sortBy('name', 'asc');

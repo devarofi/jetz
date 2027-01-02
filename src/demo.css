@@ -1,0 +1,19 @@
+/* shared layout for the small demo pages */
+.demo-card, .grid-demo { box-sizing: border-box; width: 100%; margin: 0 auto; padding: 24px 16px; font-family: Inter, system-ui, sans-serif; }
+.demo-card { display: flex; flex-direction: column; gap: 14px; max-width: 520px; }
+.demo-card h1, .grid-demo h1 { margin: 0; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; }
+.demo-card p { margin: 0; line-height: 1.6; }
+.demo-card input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: transparent; color: inherit; }
+.demo-card button { align-self: flex-start; padding: 10px 16px; border: 0; border-radius: 8px; background: #4f46e5; color: #fff; font-weight: 600; cursor: pointer; }
+.demo-card ul { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.demo-card li { display: grid; gap: 8px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 10px; }
+.demo-card .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.demo-card .completed { text-decoration: line-through; opacity: .65; }
+.demo-card :focus-visible, .grid-demo :focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+.grid-demo { max-width: min(1200px, 100vw); min-width: 0; }
+.grid-scroll { min-width: 0; }
+.grid-demo > * { margin-bottom: 14px; }
+.grid-demo .bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.grid-scroll { max-width: 100%; overflow-x: auto; }
+html.jetz-theme-dark body:has(.demo-card), html.jetz-theme-dark body:has(.grid-demo) { background: #09090b; color: #e4e4e7; }
+.grid-demo .bar button { margin: 0; }

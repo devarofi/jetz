@@ -72,7 +72,7 @@ const SECTIONS = [
             ["Jetz.unmount(el)", "Remove an app and run its cleanup hooks.",
                 'import { Jetz } from "@daevsoft/jetz";\n\n// When this app is no longer needed:\nJetz.unmount("#app");'],
             ["Jetz.use(plugin)", "Add a router or another Jetz plugin to your app.",
-                'import { Jetz } from "@daevsoft/jetz";\nimport { Router, route } from "@daevsoft/jetz/router";\n\nconst router = new Router(route("/", Home));\nJetz.use(router);\nJetz.mount(() => div(router.browser()), "#app");'],
+                'import { Jetz } from "@daevsoft/jetz";\nimport { Router, route } from "@daevsoft/jetz/router";\nimport { div } from "@daevsoft/jetz/ui";\n\nconst router = new Router(route("/", Home));\nJetz.use(router);\nJetz.mount(() => div(router.browser()), "#app");'],
             ["Jetz.style(css)", "Add a CSS stylesheet to the page.",
                 'import { Jetz } from "@daevsoft/jetz";\n\nJetz.style(".notice { color: teal; }");'],
             ["errorBoundary", "Show a fallback where a component fails to render, so the rest of the page stays. Covers the first render, not event handlers or later updates.",
@@ -118,7 +118,7 @@ const SECTIONS = [
         path: "/docs/api/application",
         items: [
             ["Router", "Match the browser URL to a page component and change pages without reloading.",
-                'import { Jetz } from "@daevsoft/jetz";\nimport { Router, route } from "@daevsoft/jetz/router";\n\nconst router = new Router(route("/", Home));\nJetz.use(router);\nJetz.mount(() => div(router.browser()), "#app");'],
+                'import { Jetz } from "@daevsoft/jetz";\nimport { Router, route } from "@daevsoft/jetz/router";\nimport { div } from "@daevsoft/jetz/ui";\n\nconst router = new Router(route("/", Home));\nJetz.use(router);\nJetz.mount(() => div(router.browser()), "#app");'],
             ["route(path, comp)", "Show a component when the URL matches this path.",
                 'import { route } from "@daevsoft/jetz/router";\n\nconst homeRoute = route("/", Home);\nconst faqRoute = route("/help/faq", FAQ);'],
             ["group(prefix, { routes })", "Put related routes under a shared path prefix.",

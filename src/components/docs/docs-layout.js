@@ -11,14 +11,14 @@ import {
 } from "../../lib/jetz-ui.js";
 
 const DOC_PAGES = [
-    { group: "Documentation", items: [{ path: "/docs", label: "Overview" }] },
     {
         group: "Getting started",
         items: [
+            { path: "/docs", label: "Overview" },
             { path: "/docs/quick-start", label: "Quick start" },
             { path: "/docs/elements", label: "Elements & attributes" },
-            { path: "/docs/composition", label: "UI composition" },
             { path: "/docs/components", label: "Components" },
+            { path: "/docs/composition", label: "UI composition" },
         ],
     },
     {
@@ -28,34 +28,34 @@ const DOC_PAGES = [
             { path: "/docs/reactivity", label: "Computed & effects" },
             { path: "/docs/collections", label: "Lists & conditionals" },
             { path: "/docs/lifecycle", label: "Binding & lifecycle" },
-            { path: "/docs/performance", label: "Large data sets" },
         ],
     },
     {
         group: "Application",
         items: [
             { path: "/docs/routing", label: "Routing & middleware" },
-            { path: "/docs/ssr", label: "Server rendering" },
-            { path: "/docs/integrations", label: "Sessions & utilities" },
             { path: "/docs/global-state", label: "Global state (Dispatcher)" },
+            { path: "/docs/integrations", label: "Sessions & utilities" },
+            { path: "/docs/ssr", label: "Server rendering" },
+        ],
+    },
+    {
+        group: "Production",
+        items: [
+            { path: "/docs/performance", label: "Large data sets" },
+            { path: "/docs/devtools", label: "DevTools & testing" },
         ],
     },
     {
         group: "Reference",
         items: [
-            { path: "/docs/devtools", label: "DevTools & testing" },
             { path: "/docs/api-reference", label: "API reference" },
+            { path: "/docs/api/state", label: "Reactive state API" },
+            { path: "/docs/api/collections", label: "Collections & branching API" },
+            { path: "/docs/api/components", label: "Components & lifecycle API" },
+            { path: "/docs/api/elements", label: "Elements & utilities API" },
+            { path: "/docs/api/application", label: "Routing & application API" },
             { path: "/docs/next-steps", label: "Next steps" },
-        ],
-    },
-    {
-        group: "API tutorials",
-        items: [
-            { path: "/docs/api/state", label: "Reactive state" },
-            { path: "/docs/api/collections", label: "Collections & branching" },
-            { path: "/docs/api/components", label: "Components & lifecycle" },
-            { path: "/docs/api/elements", label: "Elements & utilities" },
-            { path: "/docs/api/application", label: "Routing & application" },
         ],
     },
 ];

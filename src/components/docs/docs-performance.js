@@ -46,7 +46,7 @@ export class DocsPerformance extends Component {
             }, { loadingState: loading });
         };
 
-        return lesson("/docs/performance", "Reactivity", "Scale to large data sets",
+        return lesson("/docs/performance", "Production", "Scale to large data sets",
             "These tools help when an app updates a lot of data. Group related changes with batch(), move slow work until after the browser has drawn the page with defer(), and consider shallow state for large rows of data. Start with ordinary State and lists; use these techniques when you need them.",
             lessonExample(
                 'import { batch, computed, defer, listOf, loop, stateOf } from "@daevsoft/jetz";\n' +

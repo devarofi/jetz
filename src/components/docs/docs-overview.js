@@ -1,5 +1,5 @@
 import { stateOf } from "../../lib/jetz.js";
-import { a, button, css, div, h1, p, span } from "../../lib/jetz-ui.js";
+import { a, button, css, div, h2, p, span } from "../../lib/jetz-ui.js";
 import { link } from "../../lib/jetz-router.js";
 import { lesson, lessonExample } from "./docs-layout.js";
 
@@ -38,7 +38,7 @@ export function DocsOverview() {
             'Jetz.mount(App, "#app");',
             div(css`w-full max-w-sm rounded-xl border border-zinc-700 bg-[#09090b] p-5`,
                 span(css`text-xs font-semibold uppercase tracking-wider text-emerald-400`, "Compose · React · Ship"),
-                h1(css`mt-3 text-2xl font-semibold text-white`, "Jetz"),
+                h2(css`mt-3 text-2xl font-semibold text-white`, "Jetz"),
                 p(css`mt-2 text-sm text-zinc-300`, "Clicks: ", count),
                 button({ type: "button", onclick: () => count.value++ }, "Increment")
             ),

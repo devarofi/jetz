@@ -1,4 +1,4 @@
-﻿const path = require('path');
+const path = require('path');
 const HtmlWebpackPlugin = require('html-rspack-plugin');
 const { rspack } = require('@rspack/core');
 
@@ -64,7 +64,7 @@ export default (env, argv) => {
         },
         plugins: [
             // the scaffold zips that scripts/scaffolds.mjs writes
-            new rspack.CopyRspackPlugin({ patterns: [{ from: 'public/downloads', to: 'downloads' }] }),
+            new rspack.CopyRspackPlugin({ patterns: [{ from: 'public/downloads', to: 'downloads' }, { from: 'public/img/logo/small.ico', to: 'favicon.ico' }] }),
             new HtmlWebpackPlugin({
                 template: './public/index.html',
                 chunks: ['main']

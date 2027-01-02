@@ -171,7 +171,7 @@ export class DocsReactivity extends Component {
             tutorialSection(
                 "Step 5: Try the batched update",
                 "Use the button to change two values at once. The effect observes both States and increments its run counter once for the batch.",
-                'import { batch, effect, stateOf } from "@daevsoft/jetz";\n\n' +
+                'import { batch, effect, stateOf } from "@daevsoft/jetz";\nimport { button, div, p } from "@daevsoft/jetz/ui";\n\n' +
                 'const left = stateOf(1);\n' +
                 'const right = stateOf(2);\n' +
                 'const runs = stateOf(0);\n\n' +

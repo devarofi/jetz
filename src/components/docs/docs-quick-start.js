@@ -1,6 +1,6 @@
 import { Component, stateOf } from "../../lib/jetz.js";
 import { button, css, div, h2, p, span } from "../../lib/jetz-ui.js";
-import { lesson, lessonExample } from "./docs-layout.js";
+import { codeBlock, lesson, lessonExample } from "./docs-layout.js";
 
 export class DocsQuickStart extends Component {
     render() {
@@ -8,11 +8,13 @@ export class DocsQuickStart extends Component {
 
         return lesson("/docs/quick-start", "Getting started", "Start with a tiny app",
             "Follow the example to create a value, show it on the page, and change it with a button. Jetz updates the displayed count for you.",
-            div(css`mb-6 rounded-xl border border-zinc-800 bg-[#0d0d10] p-4`,
-                p(css`mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500`, "Install"),
-                p(css`font-mono text-sm text-zinc-200`, "npm install @daevsoft/jetz"),
-                p(css`mt-2 font-mono text-sm text-zinc-500`, "# or pnpm add @daevsoft/jetz"),
-                p(css`mt-3 text-sm text-zinc-400`, "The imports below need a bundler such as Vite or Rspack, and your HTML page needs an element with id app.")
+            div(css`mb-6 grid gap-4`,
+                h2(css`text-xl font-semibold text-white`, "1. Create a project"),
+                codeBlock('mkdir my-app\ncd my-app\nnpm init -y\nnpm install @daevsoft/jetz\nnpm install -D vite', "bash", "Terminal"),
+                h2(css`mt-4 text-xl font-semibold text-white`, "2. Add the page"),
+                codeBlock('<!doctype html>\n<html lang="en">\n  <head>\n    <meta charset="utf-8">\n    <title>My Jetz app</title>\n  </head>\n  <body>\n    <div id="app"></div>\n    <script type="module" src="/main.js"></script>\n  </body>\n</html>', "xml", "index.html", "HTML"),
+                h2(css`mt-4 text-xl font-semibold text-white`, "3. Write main.js"),
+                p(css`text-sm leading-6 text-zinc-400`, "Copy the example below into main.js, then run npx vite and open the address it prints.")
             ),
             lessonExample(
                 'import { Jetz, stateOf } from "@daevsoft/jetz";\n' +

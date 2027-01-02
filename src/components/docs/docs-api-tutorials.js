@@ -281,7 +281,7 @@ export function DocsApiApplication() {
             "route() connects a path to a component. group() adds a shared prefix to related paths. Install a Router with Jetz.use(). Use link() or asLink() for in-app navigation, asBackLink for browser history, and redirect() when you need a full browser navigation.",
             'import { Jetz } from "@daevsoft/jetz";\n' +
             'import { Router, asBackLink, asLink, group, link, redirect, route } from "@daevsoft/jetz/router";\n' +
-            'import { a, button } from "@daevsoft/jetz/ui";\n\n' +
+            'import { a, button, div } from "@daevsoft/jetz/ui";\n\n' +
             'const router = new Router(\n' +
             '  route("/", Home),\n' +
             '  group("/help", { routes: [route("/faq", FAQ)] })\n' +
