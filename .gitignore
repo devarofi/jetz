@@ -10,3 +10,4 @@ benchmark/results/
 public/downloads/
 scaffolds/*/public/client.js
 SSR-DESIGN.md
+AUDIT.md
