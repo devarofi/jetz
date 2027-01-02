@@ -2058,4 +2058,32 @@ button.aetheria-datagrid-sort:hover { color: var(--aetheria-accent-hover); }
     .aetheria-btn,
     .aetheria-field { border: 1px solid CanvasText; }
 }
+
+.aetheria-field-group { display: grid; gap: var(--aetheria-space-1); }
+.aetheria-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--aetheria-space-2); margin-top: var(--aetheria-space-4); }
+.aetheria-numeric, .aetheria-rating, .aetheria-chips-list, .aetheria-stepper-list { display: flex; flex-wrap: wrap; align-items: center; gap: var(--aetheria-space-2); }
+.aetheria-numeric .aetheria-field { width: 8ch; text-align: right; }
+.aetheria-star { cursor: pointer; font-size: var(--aetheria-text-xl); opacity: .3; }
+.aetheria-star.is-on { opacity: 1; color: #fbbf24; }
+.aetheria-rating[aria-readonly="true"] .aetheria-star { cursor: default; }
+.aetheria-stepper-list, .aetheria-upload-list { margin: 0; padding: 0; list-style: none; }
+.aetheria-step, .aetheria-tree-label { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.aetheria-step { display: flex; align-items: center; gap: var(--aetheria-space-2); padding: var(--aetheria-space-2); opacity: .65; }
+.aetheria-step.is-current, .aetheria-step.is-done { opacity: 1; }
+.aetheria-step-index { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid currentColor; }
+.aetheria-step.is-current .aetheria-step-index { background: var(--aetheria-accent); border-color: var(--aetheria-accent); color: #fff; }
+.aetheria-tree-label { text-align: left; }
+.aetheria-tree-label.is-selected { font-weight: 700; text-decoration: underline; }
+.aetheria-chip { display: inline-flex; align-items: center; gap: var(--aetheria-space-1); padding: 4px 10px; border: 1px solid currentColor; border-radius: var(--aetheria-radius-pill); }
+.aetheria-chip-remove { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; min-width: 24px; }
+.aetheria-upload-zone { display: grid; gap: var(--aetheria-space-2); padding: var(--aetheria-space-5); border: 1px dashed currentColor; border-radius: var(--aetheria-radius-md); }
+.aetheria-upload-list li { display: flex; justify-content: space-between; gap: var(--aetheria-space-2); }
+.aetheria-upload-error { color: #f87171; }
+.aetheria-pagination-gap { padding: 0 var(--aetheria-space-1); }
+.aetheria-toasts { position: fixed; right: 16px; bottom: 16px; z-index: 10000; display: grid; gap: 8px; max-width: min(360px, calc(100vw - 32px)); }
+.aetheria-toast { display: flex; justify-content: space-between; gap: 12px; padding: 12px 16px; border-radius: var(--aetheria-radius-md); background: #1e293b; color: #f8fafc; border-left: 4px solid var(--aetheria-accent); }
+.aetheria-toast.is-success { border-left-color: #34d399; }
+.aetheria-toast.is-error { border-left-color: #f87171; }
+.aetheria-datagrid-export { justify-self: end; align-self: flex-end; }
+button.aetheria-autocomplete-item { width: 100%; font: inherit; color: inherit; background: none; border: 0; text-align: left; }
 `;

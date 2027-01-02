@@ -899,7 +899,7 @@ describe('Aetheria UI in Jetz', () => {
             return rendered;
         });
         expect(built.filter(row => !row.ok)).toEqual([]);
-        expect(built).toHaveLength(46);
+        expect(built).toHaveLength(51);
     });
 
     it('keeps the eager new X().render(props) form working', () => {

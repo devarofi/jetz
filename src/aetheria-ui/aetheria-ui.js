@@ -155,6 +155,7 @@ export class IconButton extends AetheriaComponent {
         const {
             onclick = null,
             title = '',
+            ariaLabel = '',
             active = false,
             disabled = false,
             icon: iconName = 'star',
@@ -170,7 +171,7 @@ export class IconButton extends AetheriaComponent {
                     `aetheria-icon-btn ${flag(active, 'active')} ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim()),
                 type: 'button',
                 title: bind(title, ''),
-                'aria-label': bind(title, ''),
+                'aria-label': computed(() => prop(ariaLabel, '') || prop(title, '') || String(prop(iconName, 'button'))),
                 disabled: computed(() => prop(disabled, false)),
                 onclick: onclick ? (e) => onclick(e) : null
             },
@@ -185,13 +186,24 @@ export class TextInput extends AetheriaComponent {
             value = '',
             placeholder = '',
             oninput = null,
+            onchange = null,
+            label: labelText = '',
+            ariaLabel = '',
+            name = null,
+            required = false,
+            maxLength = null,
             type = 'text',
             disabled = false,
             readonly = false,
             invalid = false,
             class: customClass = ''
         } = props;
-        return input({
+        const field = input({
+            'aria-label': labelText ? null : computed(() => prop(ariaLabel, '') || String(prop(placeholder, '')) || null),
+            name,
+            required: computed(() => prop(required, false)),
+            maxlength: maxLength,
+            onchange: onchange ? e => onchange(e.target.value, e) : null,
             type,
             class: computed(() =>
                 `aetheria-field ${flag(invalid, 'is-invalid')} ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim()),
@@ -205,6 +217,9 @@ export class TextInput extends AetheriaComponent {
                 if (oninput) oninput(e.target.value, e);
             }
         });
+        return labelText
+            ? label({ class: 'aetheria-field-group' }, span(bind(labelText, '')), field)
+            : field;
     }
 }
 
@@ -214,12 +229,23 @@ export class TextArea extends AetheriaComponent {
             value = '',
             placeholder = '',
             oninput = null,
+            onchange = null,
+            label: labelText = '',
+            ariaLabel = '',
+            name = null,
+            required = false,
+            maxLength = null,
             disabled = false,
             readonly = false,
             rows = 3,
             class: customClass = ''
         } = props;
-        return textarea({
+        const field = textarea({
+            'aria-label': labelText ? null : computed(() => prop(ariaLabel, '') || String(prop(placeholder, '')) || null),
+            name,
+            required: computed(() => prop(required, false)),
+            maxlength: maxLength,
+            onchange: onchange ? e => onchange(e.target.value, e) : null,
             class: computed(() =>
                 `aetheria-field aetheria-textarea ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim()),
             placeholder: bind(placeholder, ''),
@@ -232,6 +258,9 @@ export class TextArea extends AetheriaComponent {
                 if (oninput) oninput(e.target.value, e);
             }
         });
+        return labelText
+            ? label({ class: 'aetheria-field-group' }, span(bind(labelText, '')), field)
+            : field;
     }
 }
 
@@ -544,6 +573,7 @@ export class Slider extends AetheriaComponent {
             step = 1,
             value = 50,
             disabled = false,
+            ariaLabel = 'Value',
             onchange = null,
             class: customClass = ''
         } = props;
@@ -561,6 +591,7 @@ export class Slider extends AetheriaComponent {
             },
             input({
                 type: 'range',
+                'aria-label': bind(ariaLabel, 'Value'),
                 class: 'aetheria-range',
                 min: bind(min, 0),
                 max: bind(max, 100),
@@ -1156,6 +1187,7 @@ export class Autocomplete extends AetheriaComponent {
             items = [],
             placeholder = 'Search...',
             onselect = null,
+            ariaLabel = '',
             class: customClass = ''
         } = props;
         const query = stateOf('');
@@ -1168,6 +1200,15 @@ export class Autocomplete extends AetheriaComponent {
             },
             input({
                 type: 'text',
+                'aria-label': computed(() => prop(ariaLabel, '') || prop(placeholder, 'Search')),
+                autocomplete: 'off',
+                // arrows walk from the field into the suggestions and back; Escape closes
+                onkeydown: e => {
+                    if (e.key === 'Escape') panel.close();
+                    if (e.key !== 'ArrowDown') return;
+                    e.preventDefault();
+                    e.target.parentElement.querySelector('.aetheria-autocomplete-results button, .aetheria-autocomplete-results [tabindex]')?.focus();
+                },
                 class: 'aetheria-field',
                 placeholder: bind(placeholder, 'Search...'),
                 value: query,
@@ -1197,9 +1238,17 @@ export class Autocomplete extends AetheriaComponent {
                         ? div({ class: 'aetheria-autocomplete-item aetheria-text-muted' }, 'No matches found')
                         : filtered.map(item => {
                             const lbl = item && typeof item === 'object' ? item.label : item;
-                            return div(
+                            return button(
                                 {
+                                    type: 'button',
                                     class: 'aetheria-autocomplete-item',
+                                    onkeydown: e => {
+                                        if (e.key === 'Escape') { panel.close(); return; }
+                                        const next = { ArrowDown: e.target.nextElementSibling, ArrowUp: e.target.previousElementSibling ?? root.getElement().querySelector('input') }[e.key];
+                                        if (next === undefined) return;
+                                        e.preventDefault();
+                                        next?.focus();
+                                    },
                                     onclick: () => {
                                         query.value = String(prop(lbl, ''));
                                         panel.close();
@@ -1216,53 +1265,205 @@ export class Autocomplete extends AetheriaComponent {
     }
 }
 
-export class Tabs extends AetheriaComponent {
-    render(props = this._initialProps) {
-        const {
-            tabs = [],
-            defaultTab = 0,
-            label = '',
-            class: customClass = ''
-        } = props;
-        const activeIdx = stateOf(Math.max(0, Number(prop(defaultTab, 0)) || 0));
+let aeSerial = 0;
+const aeId = kind => `ae-${kind}-${++aeSerial}`;
 
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Escape, focus trap and focus return shared by Modal and Drawer. */
+function dialogKeys(open, close) {
+    let opener = null;
+    const watch = panel => {
+        if (!isReactive(open) || typeof document === 'undefined') return;
+        const apply = isOpen => {
+            if (isOpen) {
+                opener = document.activeElement;
+                setTimeout(() => panel.getElement?.()?.querySelector(FOCUSABLE)?.focus(), 0);
+            } else if (opener?.isConnected) {
+                opener.focus();
+                opener = null;
+            }
+        };
+        open.subscribe(apply);
+        if (open.value) apply(true);
+    };
+    const onkeydown = event => {
+        if (event.key === 'Escape') {
+            event.stopPropagation();
+            close();
+            return;
+        }
+        if (event.key !== 'Tab') return;
+        const items = [...event.currentTarget.querySelectorAll(FOCUSABLE)];
+        if (items.length === 0) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    return { watch, onkeydown };
+}
+
+export class Modal extends AetheriaComponent {
+    render(props = this._initialProps) {
+        const { open = false, title: titleText = 'Dialog', onclose = null, children = null,
+            actions = null, closeOnBackdrop = true, class: customClass = '' } = props;
+        const titleId = aeId('dialog-title');
+        const close = () => {
+            if (isReactive(open)) open.value = false;
+            if (onclose) onclose();
+        };
+        const keys = dialogKeys(open, close);
+        const panel = div(
+            {
+                class: computed(() => `aetheria-glass aetheria-modal-dialog ${flag(open, 'is-open')}`.trim()),
+                role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId,
+                onkeydown: keys.onkeydown
+            },
+            div(
+                { class: 'aetheria-row aetheria-row-between' },
+                h3({ id: titleId, class: 'aetheria-panel-title aetheria-grow' }, bind(titleText, 'Dialog')),
+                button({ type: 'button', 'aria-label': 'Close dialog', class: 'aetheria-icon-close aetheria-shrink', onclick: close }, icon('close'))
+            ),
+            div({ class: 'aetheria-text-muted aetheria-wrap-anywhere' }, children === null || children === undefined ? '' : bind(children)),
+            Array.isArray(actions) && actions.length
+                ? div({ class: 'aetheria-dialog-actions' }, ...actions.map(action => button({
+                    type: 'button',
+                    class: `aetheria-btn aetheria-btn-${action.variant || 'muted'}`,
+                    onclick: () => { if (action.onclick?.() !== false) close(); }
+                }, action.label)))
+                : ''
+        );
+        keys.watch(panel);
         return div(
             {
-                class: computed(() =>
-                    `aetheria-tabs ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim())
+                class: computed(() => `aetheria-modal-backdrop ${flag(open, 'is-open')} ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim()),
+                'aria-hidden': computed(() => flag(open, 'false', 'true')),
+                onclick: e => { if (closeOnBackdrop && e.target === e.currentTarget) close(); }
             },
+            panel
+        );
+    }
+}
+
+export class Drawer extends AetheriaComponent {
+    render(props = this._initialProps) {
+        const { open = false, title: titleText = 'Drawer Menu', onclose = null, children = null, class: customClass = '' } = props;
+        const titleId = aeId('drawer-title');
+        const close = () => {
+            if (isReactive(open)) open.value = false;
+            if (onclose) onclose();
+        };
+        const keys = dialogKeys(open, close);
+        const panel = div(
+            {
+                class: computed(() => `aetheria-drawer ${flag(open, 'is-open')}`.trim()),
+                role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId,
+                onclick: e => e.stopPropagation(),
+                onkeydown: keys.onkeydown
+            },
+            div(
+                { class: 'aetheria-row aetheria-row-between aetheria-shrink' },
+                h3({ id: titleId, class: 'aetheria-drawer-title aetheria-grow' }, bind(titleText, 'Drawer Menu')),
+                button({ type: 'button', 'aria-label': 'Close drawer', class: 'aetheria-icon-close aetheria-shrink', onclick: close }, icon('close'))
+            ),
+            div({ class: 'aetheria-grow' }, children === null || children === undefined ? '' : bind(children))
+        );
+        keys.watch(panel);
+        return div(
+            {
+                class: computed(() => `aetheria-drawer-backdrop ${flag(open, 'is-open')} ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim()),
+                'aria-hidden': computed(() => flag(open, 'false', 'true')),
+                onclick: close
+            },
+            panel
+        );
+    }
+}
+
+export class Tooltip extends AetheriaComponent {
+    render(props = this._initialProps) {
+        const { content = '', text = '', children = null, class: customClass = '' } = props;
+        const shown = stateOf(false);
+        const tipId = aeId('tooltip');
+        return span(
+            {
+                class: computed(() => `aetheria-tooltip-anchor ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim()),
+                style: 'position:relative; display:inline-block; cursor:help;',
+                tabindex: children === null || children === undefined ? '0' : null,
+                'aria-describedby': tipId,
+                onmouseenter: () => { shown.value = true; },
+                onmouseleave: () => { shown.value = false; },
+                onfocusin: () => { shown.value = true; },
+                onfocusout: () => { shown.value = false; },
+                onkeydown: e => { if (e.key === 'Escape') shown.value = false; }
+            },
+            children === null || children === undefined ? span(bind(text, '')) : bind(children),
+            span(
+                {
+                    id: tipId, role: 'tooltip',
+                    class: computed(() => `aetheria-glass aetheria-tooltip ${flag(shown, 'is-open')}`.trim()),
+                    style: 'bottom:calc(100% + 8px); left:50%; transform:translateX(-50%);'
+                },
+                bind(content, '')
+            )
+        );
+    }
+}
+
+export class Tabs extends AetheriaComponent {
+    render(props = this._initialProps) {
+        const { tabs = [], defaultTab = 0, selected = null, onchange = null, label = '', class: customClass = '' } = props;
+        const activeIdx = isReactive(selected) ? selected : stateOf(Math.max(0, Number(prop(defaultTab, 0)) || 0));
+        const base = aeId('tabs');
+        const list = () => (Array.isArray(prop(tabs, [])) ? prop(tabs, []) : []);
+        const select = idx => {
+            if (list()[idx]?.disabled || activeIdx.value === idx) return;
+            activeIdx.value = idx;
+            if (onchange) onchange(idx);
+        };
+        // arrows move between enabled tabs and wrap around
+        const onkeydown = event => {
+            const enabled = list().map((tab, i) => (tab?.disabled ? -1 : i)).filter(i => i >= 0);
+            const at = enabled.indexOf(activeIdx.value);
+            const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+            let next;
+            if (step) next = enabled[(at + step + enabled.length) % enabled.length];
+            else if (event.key === 'Home') next = enabled[0];
+            else if (event.key === 'End') next = enabled[enabled.length - 1];
+            else return;
+            event.preventDefault();
+            const bar = event.currentTarget;
+            select(next);
+            bar.querySelectorAll('[role="tab"]')[next]?.focus();
+        };
+        return div(
+            { class: computed(() => `aetheria-tabs ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim()) },
+            computed(() => div(
+                { class: 'aetheria-tabs-list', role: 'tablist', 'aria-label': prop(label, '') || 'Tabs', onkeydown },
+                ...list().map((tab, idx) => {
+                    const isActive = computed(() => activeIdx.value === idx);
+                    const lbl = tab && typeof tab === 'object' ? tab.label : tab;
+                    return button(
+                        {
+                            type: 'button', id: `${base}-tab-${idx}`,
+                            class: computed(() => `aetheria-tab-btn ${flag(isActive, 'active')}`.trim()),
+                            role: 'tab', 'aria-controls': `${base}-panel`,
+                            'aria-selected': computed(() => flag(isActive, 'true', 'false')),
+                            tabindex: computed(() => flag(isActive, '0', '-1')),
+                            disabled: Boolean(tab?.disabled),
+                            onclick: () => select(idx)
+                        },
+                        bind(lbl, `Tab ${idx + 1}`)
+                    );
+                })
+            )),
             computed(() => {
-                const list = Array.isArray(prop(tabs, [])) ? prop(tabs, []) : [];
+                const current = list()[activeIdx.value];
                 return div(
                     {
-                        class: 'aetheria-tabs-list',
-                        role: 'tablist',
-                        'aria-label': prop(label, '') || 'Tabs'
-                    },
-                    ...list.map((tab, idx) => {
-                        const isActive = computed(() => activeIdx.value === idx);
-                        const lbl = tab && typeof tab === 'object' ? tab.label : tab;
-                        return button(
-                            {
-                                type: 'button',
-                                class: computed(() => `aetheria-tab-btn ${flag(isActive, 'active')}`.replace(/\s+/g, ' ').trim()),
-                                role: 'tab',
-                                'aria-selected': computed(() => flag(isActive, 'true', 'false')),
-                                tabindex: computed(() => flag(isActive, '0', '-1')),
-                                onclick: () => { activeIdx.value = idx; }
-                            },
-                            bind(lbl, `Tab ${idx + 1}`)
-                        );
-                    })
-                );
-            }),
-            computed(() => {
-                const list = Array.isArray(prop(tabs, [])) ? prop(tabs, []) : [];
-                const current = list[activeIdx.value];
-                return div(
-                    {
-                        class: 'aetheria-glass aetheria-tab-panel',
-                        role: 'tabpanel'
+                        id: `${base}-panel`, class: 'aetheria-glass aetheria-tab-panel', role: 'tabpanel',
+                        tabindex: '0', 'aria-labelledby': `${base}-tab-${activeIdx.value}`
                     },
                     current ? bind(current.content, '') : ''
                 );
@@ -1273,38 +1474,43 @@ export class Tabs extends AetheriaComponent {
 
 export class Accordion extends AetheriaComponent {
     render(props = this._initialProps) {
-        const { items = [], class: customClass = '' } = props;
+        const { items = [], multiple = true, defaultOpen = [], onchange = null, class: customClass = '' } = props;
         const openStates = [];
-
+        const base = aeId('accordion');
+        const toggle = idx => {
+            const next = !openStates[idx].value;
+            if (next && !multiple) openStates.forEach((state, i) => { if (i !== idx) state.value = false; });
+            openStates[idx].value = next;
+            if (onchange) onchange(idx, next);
+        };
         return div(
-            {
-                class: computed(() =>
-                    `aetheria-accordion ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim())
-            },
+            { class: computed(() => `aetheria-accordion ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim()) },
             computed(() => {
                 const list = Array.isArray(prop(items, [])) ? prop(items, []) : [];
                 return div(
                     { class: 'aetheria-accordion-list' },
                     ...list.map((item, idx) => {
-                        const isOpen = openStates[idx] || (openStates[idx] = stateOf(false));
+                        const isOpen = openStates[idx] || (openStates[idx] = stateOf(defaultOpen.includes(idx)));
                         const title = item && typeof item === 'object' ? item.title : item;
                         const content = item && typeof item === 'object' ? item.content : '';
                         return div(
                             { class: 'aetheria-glass aetheria-accordion-item' },
                             button(
                                 {
-                                    type: 'button',
-                                    class: 'aetheria-accordion-trigger',
+                                    type: 'button', id: `${base}-head-${idx}`, class: 'aetheria-accordion-trigger',
+                                    'aria-controls': `${base}-body-${idx}`,
                                     'aria-expanded': computed(() => flag(isOpen, 'true', 'false')),
-                                    onclick: () => { isOpen.value = !isOpen.value; }
+                                    disabled: Boolean(item?.disabled),
+                                    onclick: () => toggle(idx)
                                 },
                                 bind(title, 'Accordion Section'),
                                 span({ class: 'aetheria-accordion-chevron' }, icon('chevronDown'))
                             ),
                             div(
                                 {
-                                    class: computed(() =>
-                                        `aetheria-accordion-content ${flag(isOpen, 'is-open')}`.replace(/\s+/g, ' ').trim())
+                                    id: `${base}-body-${idx}`, role: 'region', 'aria-labelledby': `${base}-head-${idx}`,
+                                    inert: computed(() => !isOpen.value),
+                                    class: computed(() => `aetheria-accordion-content ${flag(isOpen, 'is-open')}`.trim())
                                 },
                                 div(div({ class: 'aetheria-accordion-body' }, bind(content, '')))
                             )
@@ -1316,130 +1522,10 @@ export class Accordion extends AetheriaComponent {
     }
 }
 
-export class Modal extends AetheriaComponent {
-    render(props = this._initialProps) {
-        const {
-            open = false,
-            title: titleText = 'Dialog',
-            onclose = null,
-            children = null,
-            class: customClass = ''
-        } = props;
 
-        return div(
-            {
-                class: computed(() =>
-                    `aetheria-modal-backdrop ${flag(open, 'is-open')} ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim()),
-                'aria-hidden': computed(() => flag(open, 'false', 'true')),
-                onclick: (e) => {
-                    if (e.target === e.currentTarget && onclose) {
-                        if (isReactive(open)) open.value = false;
-                        onclose();
-                    }
-                }
-            },
-            div(
-                {
-                    class: computed(() =>
-                        `aetheria-glass aetheria-modal-dialog ${flag(open, 'is-open')}`.replace(/\s+/g, ' ').trim())
-                },
-                div(
-                    { class: 'aetheria-row aetheria-row-between' },
-                    h3({ class: 'aetheria-panel-title aetheria-grow' }, bind(titleText, 'Dialog')),
-                    button(
-                        {
-                            type: 'button',
-                            'aria-label': 'Close dialog',
-                            class: 'aetheria-icon-close aetheria-shrink',
-                            onclick: () => {
-                                if (isReactive(open)) open.value = false;
-                                if (onclose) onclose();
-                            }
-                        },
-                        icon('close')
-                    )
-                ),
-                div({ class: 'aetheria-text-muted aetheria-wrap-anywhere' }, children === null || children === undefined ? '' : bind(children))
-            )
-        );
-    }
-}
 
-export class Drawer extends AetheriaComponent {
-    render(props = this._initialProps) {
-        const {
-            open = false,
-            title: titleText = 'Drawer Menu',
-            onclose = null,
-            children = null,
-            class: customClass = ''
-        } = props;
 
-        const close = () => {
-            if (isReactive(open)) open.value = false;
-            if (onclose) onclose();
-        };
-        return div(
-            {
-                class: computed(() =>
-                    `aetheria-drawer-backdrop ${flag(open, 'is-open')} ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim()),
-                'aria-hidden': computed(() => flag(open, 'false', 'true')),
-                onclick: close
-            },
-            div(
-                {
-                    class: computed(() =>
-                        `aetheria-drawer ${flag(open, 'is-open')}`.replace(/\s+/g, ' ').trim()),
-                    onclick: (e) => e.stopPropagation()
-                },
-                div(
-                    { class: 'aetheria-row aetheria-row-between aetheria-shrink' },
-                    h3({ class: 'aetheria-drawer-title aetheria-grow' }, bind(titleText, 'Drawer Menu')),
-                    button(
-                        {
-                            type: 'button',
-                            'aria-label': 'Close drawer',
-                            class: 'aetheria-icon-close aetheria-shrink',
-                            onclick: close
-                        },
-                        icon('close')
-                    )
-                ),
-                div({ class: 'aetheria-grow' }, children === null || children === undefined ? '' : bind(children))
-            )
-        );
-    }
-}
 
-export class Tooltip extends AetheriaComponent {
-    render(props = this._initialProps) {
-        const {
-            content = '',
-            text = '',
-            children = null,
-            class: customClass = ''
-        } = props;
-        const isHovered = stateOf(false);
-        return span(
-            {
-                class: computed(() =>
-                    `aetheria-tooltip-anchor ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim()),
-                style: 'position:relative; display:inline-block; cursor:help;',
-                onmouseenter: () => { isHovered.value = true; },
-                onmouseleave: () => { isHovered.value = false; }
-            },
-            children === null || children === undefined ? span(bind(text, '')) : bind(children),
-            span(
-                {
-                    class: computed(() =>
-                        `aetheria-glass aetheria-tooltip ${flag(isHovered, 'is-open')}`.replace(/\s+/g, ' ').trim()),
-                    style: 'bottom:calc(100% + 8px); left:50%; transform:translateX(-50%);'
-                },
-                bind(content, '')
-            )
-        );
-    }
-}
 
 export class Popover extends AetheriaComponent {
     /**
@@ -2255,6 +2341,7 @@ export class FormValidation extends AetheriaComponent {
             field: (field, factory = Ae.TextInput, controlProps = {}) => factory({
                 value: values[field],
                 invalid: shown[field],
+                ariaLabel: computed(() => prop(labels, {})[field] ?? prop(placeholders, {})[field] ?? field),
                 type: computed(() => prop(types, {})[field] ?? 'text'),
                 placeholder: computed(() =>
                     prop(placeholders, {})[field] ?? prop(labels, {})[field] ?? ''),
@@ -2312,6 +2399,14 @@ export class FormValidation extends AetheriaComponent {
     }
 }
 
+/** First, last and the neighbours of the current page; null marks a gap. */
+function pageWindow(current, count) {
+    if (count <= 7) return Array.from({ length: count }, (_, i) => i + 1);
+    const start = Math.max(2, Math.min(current - 1, count - 4));
+    const middle = Array.from({ length: 3 }, (_, i) => start + i);
+    return [1, ...(start > 2 ? [null] : []), ...middle, ...(start + 2 < count - 1 ? [null] : []), count];
+}
+
 export class Pagination extends AetheriaComponent {
     render(props = this._initialProps) {
         const {
@@ -2352,7 +2447,8 @@ export class Pagination extends AetheriaComponent {
             ),
             computed(() => div(
                 { class: 'aetheria-pagination-pages', role: 'group', 'aria-label': 'Page numbers' },
-                ...Array.from({ length: pageCount() }, (_, i) => i + 1).map(pNum => {
+                ...pageWindow(page.value, pageCount()).map(pNum => {
+                    if (pNum === null) return span({ class: 'aetheria-pagination-gap', 'aria-hidden': 'true' }, '…');
                     return button(
                         {
                             type: 'button',
@@ -2424,6 +2520,16 @@ export class Breadcrumb extends AetheriaComponent {
     }
 }
 
+/** RFC 4180 text; cells a spreadsheet would run as a formula are neutralized. */
+export function toCsv(rows) {
+    const cell = value => {
+        let text = value == null ? '' : String(value);
+        if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+        return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+    };
+    return rows.map(row => row.map(cell).join(',')).join('\r\n');
+}
+
 export class DataGrid extends AetheriaComponent {
     render(props = this._initialProps) {
         const {
@@ -2451,7 +2557,9 @@ export class DataGrid extends AetheriaComponent {
             onrowclick = null,
             onrowexpand = null,
             onfilterchange = null,
-            onsortchange = null
+            onsortchange = null,
+            exportable = false,
+            exportFileName = 'grid.csv'
         } = props;
         const filterText = stateOf('');
         const sortCol = stateOf(null);
@@ -2536,6 +2644,19 @@ export class DataGrid extends AetheriaComponent {
             return prop(pageable, false) && !prop(serverSide, false)
                 ? sorted.slice((page.value - 1) * getPageSize(), page.value * getPageSize())
                 : sorted;
+        };
+        const exportCsv = () => {
+            const cols = getColumns().map(column => (typeof column === 'object' ? column : { key: column, label: column }));
+            const csv = toCsv([
+                cols.map(column => column.label ?? column.title ?? column.key),
+                ...getSortedRows().map(row => cols.map(column => row?.[column.key]))
+            ]);
+            const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = prop(exportFileName, 'grid.csv');
+            anchor.click();
+            URL.revokeObjectURL(url);
         };
         const toggleSelection = (row, checked) => {
             const key = identity(row);
@@ -2745,6 +2866,7 @@ export class DataGrid extends AetheriaComponent {
             computed(() => flag(searchable, true) ? input({
                 type: 'search',
                 class: 'aetheria-field aetheria-datagrid-filter',
+                'aria-label': prop(filterPlaceholder, 'Filter grid records...'),
                 placeholder: prop(filterPlaceholder, 'Filter grid records...'),
                 disabled: flag(disabled, true),
                 bind: filterText,
@@ -2753,6 +2875,9 @@ export class DataGrid extends AetheriaComponent {
                     if (onfilterchange) onfilterchange(event.target.value);
                 }
             }) : ''),
+            computed(() => flag(exportable, true)
+                ? button({ type: 'button', class: 'aetheria-btn aetheria-btn-muted aetheria-datagrid-export', onclick: exportCsv }, 'Export CSV')
+                : ''),
             div(
                 { class: 'aetheria-datagrid-content' },
                 div(
@@ -2789,19 +2914,20 @@ function aetheriaGlyph(value, extraClass = 'aetheria-shrink') {
 
 export class TreeView extends AetheriaComponent {
     render(props = this._initialProps) {
-        const { nodes = [], class: customClass = '' } = props;
-        const renderNode = (node) => {
+        const { nodes = [], expanded = false, onselect = null, label: labelText = 'Tree', class: customClass = '' } = props;
+        const selected = stateOf(null);
+        const renderNode = node => {
             const children = Array.isArray(prop(node?.children, [])) ? prop(node.children, []) : [];
-            const open = stateOf(false);
+            const open = stateOf(Boolean(node?.expanded ?? prop(expanded, false)));
+            const pick = () => { selected.value = node; if (onselect) onselect(node); };
             return div(
-                { class: 'aetheria-stack' },
+                { class: 'aetheria-stack', role: 'treeitem', 'aria-expanded': children.length ? computed(() => String(open.value)) : null },
                 div(
                     { class: 'aetheria-tree-row' },
                     children.length > 0
                         ? button(
                             {
-                                type: 'button',
-                                class: 'aetheria-tree-trigger',
+                                type: 'button', class: 'aetheria-tree-trigger',
                                 'aria-expanded': computed(() => String(open.value)),
                                 'aria-label': computed(() => `${open.value ? 'Collapse' : 'Expand'} ${aetheriaText(node?.label, 'node')}`),
                                 onclick: () => { open.value = !open.value; }
@@ -2809,29 +2935,39 @@ export class TreeView extends AetheriaComponent {
                             computed(() => span({ class: 'aetheria-shrink' }, icon(open.value ? 'chevronDown' : 'chevronRight', 'aetheria-icon-sm')))
                         )
                         : span({ class: 'aetheria-tree-trigger aetheria-tree-spacer', 'aria-hidden': 'true' }),
-                    span({ class: 'aetheria-tree-label' }, computed(() => aetheriaText(node?.label, 'Node'))),
+                    button(
+                        {
+                            type: 'button',
+                            class: computed(() => `aetheria-tree-label ${selected.value === node ? 'is-selected' : ''}`.trim()),
+                            'aria-pressed': computed(() => String(selected.value === node)),
+                            onclick: pick,
+                            onkeydown: e => {
+                                if (!children.length || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+                                e.preventDefault();
+                                open.value = e.key === 'ArrowRight';
+                            }
+                        },
+                        computed(() => aetheriaText(node?.label, 'Node'))
+                    ),
                     node?.meta == null ? '' : span({ class: 'aetheria-tree-meta' }, computed(() => aetheriaText(node.meta, '')))
                 ),
                 children.length > 0
                     ? computed(() => open.value
-                        ? div({ class: 'aetheria-tree-children' }, ...children.map(renderNode))
+                        ? div({ class: 'aetheria-tree-children', role: 'group' }, ...children.map(renderNode))
                         : div({ class: 'aetheria-hidden' }))
                     : ''
             );
         };
-
         return div(
-            {
-                class: computed(() =>
-                    `aetheria-glass aetheria-panel ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim())
-            },
+            { class: computed(() => `aetheria-glass aetheria-panel ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim()) },
             computed(() => div(
-                { class: 'aetheria-tree-view' },
+                { class: 'aetheria-tree-view', role: 'tree', 'aria-label': labelText },
                 ...(prop(nodes, []) ?? []).map(renderNode)
             ))
         );
     }
 }
+
 
 export class TreeGrid extends AetheriaComponent {
     render(props = this._initialProps) {
@@ -3011,7 +3147,7 @@ export class CommandToolbar extends AetheriaComponent {
 
 export class FileManager extends AetheriaComponent {
     render(props = this._initialProps) {
-        const { files = [], class: customClass = '' } = props;
+        const { files = [], class: customClass = '', title: titleText = 'File Manager' } = props;
         const selectedFile = stateOf(null);
 
         return div(
@@ -3019,7 +3155,7 @@ export class FileManager extends AetheriaComponent {
                 class: computed(() =>
                     `aetheria-glass aetheria-panel ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim())
             },
-            h3({ class: 'aetheria-panel-title' }, 'File Manager'),
+            h3({ class: 'aetheria-panel-title' }, bind(titleText, 'File Manager')),
             computed(() => div(
                 { class: 'aetheria-file-grid' },
                 ...(prop(files, []) ?? []).map(file => div(
@@ -3215,7 +3351,7 @@ export class Sparkline extends AetheriaComponent {
 
 export class Scheduler extends AetheriaComponent {
     render(props = this._initialProps) {
-        const { events = [], class: customClass = '' } = props;
+        const { events = [], class: customClass = '', title: titleText = 'Scheduler' } = props;
         const listOfEvents = () => prop(events, []) ?? [];
         const timeOf = (event) => aetheriaText(event?.time, '');
         const slots = () => [...new Set(listOfEvents().map(timeOf).filter(Boolean))]
@@ -3226,7 +3362,7 @@ export class Scheduler extends AetheriaComponent {
                 class: computed(() =>
                     `aetheria-glass aetheria-panel ${prop(customClass, '')}`.replace(/\s+/g, ' ').trim())
             },
-            h3({ class: 'aetheria-panel-title' }, 'Scheduler'),
+            h3({ class: 'aetheria-panel-title' }, bind(titleText, 'Scheduler')),
             computed(() => div(
                 { class: 'aetheria-col-tight' },
                 ...slots().map(time => {
@@ -3411,7 +3547,7 @@ export class Spreadsheet extends AetheriaComponent {
 
 export class RichTextEditor extends AetheriaComponent {
     render(props = this._initialProps) {
-        const { initialContent = '<p>Start typing rich text here...</p>', class: customClass = '' } = props;
+        const { initialContent = '<p>Start typing rich text here...</p>', onchange = null, label: labelText = 'Rich text editor', class: customClass = '' } = props;
         const content = stateOf(aetheriaText(initialContent, ''));
         const run = (command) => () => {
             if (typeof document !== 'undefined' && typeof document.execCommand === 'function') {
@@ -3442,9 +3578,10 @@ export class RichTextEditor extends AetheriaComponent {
             computed(() => div({
                 contenteditable: 'true',
                 role: 'textbox',
+                'aria-label': labelText,
                 'aria-multiline': 'true',
                 class: 'aetheria-rich-editor',
-                oninput: (e) => { content.value = e.target.innerHTML; }
+                oninput: (e) => { content.value = e.target.innerHTML; if (onchange) onchange(e.target.innerHTML); }
             }, html(aetheriaText(initialContent, 'Type here...'))))
         );
     }
@@ -3562,6 +3699,201 @@ export class PdfViewer extends AetheriaComponent {
  * lifecycle — it runs onCreate, calls render() with no arguments so the
  * constructor props are used, and fires onDestroy when the host detaches.
  */
+export class NumericInput extends AetheriaComponent {
+    render(props = this._initialProps) {
+        const { value = 0, min = null, max = null, step = 1, label: labelText = '', ariaLabel = '',
+            disabled = false, onchange = null, class: customClass = '' } = props;
+        const current = isReactive(value) ? value : stateOf(Number(prop(value, 0)) || 0);
+        const limit = (next) => {
+            const low = prop(min, null), high = prop(max, null);
+            if (low !== null && next < low) next = low;
+            if (high !== null && next > high) next = high;
+            // drop the float noise of repeated decimal steps
+            return Number(next.toFixed(10));
+        };
+        const commit = next => {
+            const bounded = limit(next);
+            const changed = bounded !== current.value;
+            current.value = bounded;
+            if (changed && onchange) onchange(bounded);
+        };
+        const nudge = direction => commit((Number(current.value) || 0) + direction * (Number(prop(step, 1)) || 1));
+        const name = labelText || ariaLabel || 'Number';
+        const stepButton = (direction, glyph, verb, bound) => button({
+            type: 'button', class: 'aetheria-icon-btn', 'aria-label': `${verb} ${prop(name, 'value')}`,
+            disabled: computed(() => {
+                const edge = prop(bound, null);
+                return Boolean(prop(disabled, false)) || (edge !== null && (direction < 0 ? current.value <= edge : current.value >= edge));
+            }),
+            onclick: () => nudge(direction)
+        }, glyph);
+        const field = input({
+            type: 'number', class: 'aetheria-field', value: current, min, max, step, 'aria-label': name,
+            disabled: computed(() => prop(disabled, false)),
+            onchange: e => {
+                if (e.target.value !== '') commit(Number(e.target.value));
+                e.target.value = current.value;
+            }
+        });
+        return div(
+            { class: `aetheria-numeric ${prop(customClass, '')}`.trim() },
+            labelText ? span({ class: 'aetheria-numeric-label' }, labelText) : '',
+            stepButton(-1, '−', 'Decrease', min), field, stepButton(1, '+', 'Increase', max)
+        );
+    }
+}
+
+export class Rating extends AetheriaComponent {
+    render(props = this._initialProps) {
+        const { value = 0, max = 5, label: labelText = 'Rating', readonly = false, onchange = null, class: customClass = '' } = props;
+        const current = isReactive(value) ? value : stateOf(Number(prop(value, 0)) || 0);
+        const total = Math.max(1, Number(prop(max, 5)) || 5);
+        const set = next => {
+            if (prop(readonly, false)) return;
+            current.value = Math.max(0, Math.min(total, next));
+            if (onchange) onchange(current.value);
+        };
+        return div(
+            {
+                class: `aetheria-rating ${prop(customClass, '')}`.trim(), role: 'slider', tabindex: '0',
+                'aria-label': labelText, 'aria-valuemin': '0', 'aria-valuemax': String(total),
+                'aria-valuenow': computed(() => String(current.value)),
+                'aria-readonly': computed(() => flag(readonly, 'true', 'false')),
+                onkeydown: e => {
+                    const delta = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+                    if (!delta) return;
+                    e.preventDefault();
+                    set(current.value + delta);
+                }
+            },
+            ...Array.from({ length: total }, (_, i) => span({
+                class: computed(() => `aetheria-star ${current.value > i ? 'is-on' : ''}`.trim()),
+                'aria-hidden': 'true',
+                onclick: () => set(i + 1)
+            }, '★'))
+        );
+    }
+}
+
+export class Stepper extends AetheriaComponent {
+    render(props = this._initialProps) {
+        const { steps = [], current = 0, onchange = null, linear = false, label: labelText = 'Progress', class: customClass = '' } = props;
+        const active = isReactive(current) ? current : stateOf(Number(prop(current, 0)) || 0);
+        const go = idx => {
+            if (prop(linear, false) && idx > active.value + 1) return;
+            active.value = idx;
+            if (onchange) onchange(idx);
+        };
+        return nav(
+            { 'aria-label': labelText, class: `aetheria-stepper ${prop(customClass, '')}`.trim() },
+            computed(() => ul(
+                { class: 'aetheria-stepper-list' },
+                ...(prop(steps, []) ?? []).map((item, idx) => li(button(
+                    {
+                        type: 'button',
+                        class: computed(() => `aetheria-step ${idx < active.value ? 'is-done' : idx === active.value ? 'is-current' : ''}`.trim()),
+                        'aria-current': computed(() => (idx === active.value ? 'step' : null)),
+                        onclick: () => go(idx)
+                    },
+                    span({ class: 'aetheria-step-index', 'aria-hidden': 'true' }, String(idx + 1)),
+                    span(typeof item === 'object' ? item.label : item)
+                )))
+            ))
+        );
+    }
+}
+
+export class Chips extends AetheriaComponent {
+    render(props = this._initialProps) {
+        const { items = [], removable = true, onremove = null, label: labelText = 'Selected items', class: customClass = '' } = props;
+        const local = listHolder(prop(items, []));
+        const read = () => (isReactive(items) ? prop(items, []) : local.read());
+        const remove = item => {
+            const next = read().filter(other => other !== item);
+            if (!isReactive(items)) local.write(next);
+            else if (typeof items.set === 'function') items.set(next);
+            else items.value = next;
+            if (onremove) onremove(item, next);
+        };
+        return div(
+            { class: `aetheria-chips ${prop(customClass, '')}`.trim(), role: 'group', 'aria-label': labelText },
+            computed(() => div(
+                { class: 'aetheria-chips-list' },
+                ...read().map(item => {
+                    const text = String(typeof item === 'object' ? item.label : item);
+                    return span({ class: 'aetheria-chip' }, text,
+                        prop(removable, true)
+                            ? button({ type: 'button', class: 'aetheria-chip-remove', 'aria-label': `Remove ${text}`, onclick: () => remove(item) }, '×')
+                            : '');
+                })
+            ))
+        );
+    }
+}
+
+export class FileUpload extends AetheriaComponent {
+    render(props = this._initialProps) {
+        const { accept = '', multiple = true, maxSize = null, label: labelText = 'Choose files or drop them here', onchange = null, class: customClass = '' } = props;
+        const picked = listHolder([]);
+        const problem = stateOf('');
+        const take = fileList => {
+            let files = [...(fileList ?? [])];
+            const limit = prop(maxSize, null);
+            const tooBig = limit === null ? [] : files.filter(file => file.size > limit);
+            files = files.filter(file => !tooBig.includes(file));
+            problem.value = tooBig.length ? `Too large: ${tooBig.map(file => file.name).join(', ')}` : '';
+            picked.write(prop(multiple, true) ? [...picked.read(), ...files] : files.slice(0, 1));
+            if (onchange) onchange(picked.read());
+        };
+        return div(
+            {
+                class: `aetheria-upload ${prop(customClass, '')}`.trim(),
+                ondragover: e => e.preventDefault(),
+                ondrop: e => { e.preventDefault(); take(e.dataTransfer?.files); }
+            },
+            label({ class: 'aetheria-upload-zone' },
+                span(labelText),
+                input({ type: 'file', accept: accept || null, multiple: Boolean(prop(multiple, true)), onchange: e => { take(e.target.files); e.target.value = ''; } })),
+            div({ role: 'alert', class: 'aetheria-upload-error' }, problem),
+            computed(() => ul({ class: 'aetheria-upload-list' }, ...picked.read().map(file => li(
+                span(`${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`),
+                button({
+                    type: 'button', class: 'aetheria-chip-remove', 'aria-label': `Remove ${file.name}`,
+                    onclick: () => { picked.write(picked.read().filter(other => other !== file)); if (onchange) onchange(picked.read()); }
+                }, '×')
+            ))))
+        );
+    }
+}
+
+/** Shows a toast message and returns a function that dismisses it. */
+export function notify(message, { variant = 'info', duration = 4000 } = {}) {
+    if (typeof document === 'undefined') return () => {};
+    injectAetheriaStyles();
+    let host = document.querySelector('.aetheria-toasts');
+    if (!host) {
+        host = document.createElement('div');
+        host.className = 'aetheria-root aetheria-toasts';
+        document.body.appendChild(host);
+    }
+    const toast = document.createElement('div');
+    toast.className = `aetheria-toast is-${variant}`;
+    toast.setAttribute('role', variant === 'error' ? 'alert' : 'status');
+    const text = document.createElement('span');
+    text.textContent = message;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'aetheria-chip-remove';
+    close.setAttribute('aria-label', 'Dismiss notification');
+    close.textContent = '×';
+    const dismiss = () => toast.remove();
+    close.addEventListener('click', dismiss);
+    toast.append(text, close);
+    host.appendChild(toast);
+    if (duration > 0) setTimeout(dismiss, duration);
+    return dismiss;
+}
+
 export const Ae = {
     Button: (props) => new Button(props),
     IconButton: (props) => new IconButton(props),
@@ -3608,6 +3940,11 @@ export const Ae = {
     Spreadsheet: (props) => new Spreadsheet(props),
     RichTextEditor: (props) => new RichTextEditor(props),
     PivotGrid: (props) => new PivotGrid(props),
-    PdfViewer: (props) => new PdfViewer(props)
+    PdfViewer: (props) => new PdfViewer(props),
+    NumericInput: (props) => new NumericInput(props),
+    Rating: (props) => new Rating(props),
+    Stepper: (props) => new Stepper(props),
+    Chips: (props) => new Chips(props),
+    FileUpload: (props) => new FileUpload(props)
 };
 

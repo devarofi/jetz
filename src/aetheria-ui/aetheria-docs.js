@@ -862,6 +862,48 @@ Ae.PivotGrid({
                     Aetheria.Ae.PivotGrid({ data: pivotGridData })
                 ),
                 showcase(
+                    "NumericInput",
+                    "Bounded number entry with step buttons.",
+                    "Ae.NumericInput({ label: 'Quantity', value: 2, min: 0, max: 10 })",
+                    Aetheria.Ae.NumericInput({ label: 'Quantity', value: 2, min: 0, max: 10 })
+                ),
+                showcase(
+                    "Rating",
+                    "Star rating; arrow keys change the value.",
+                    "Ae.Rating({ value: 3, label: 'Product rating' })",
+                    Aetheria.Ae.Rating({ value: 3, label: 'Product rating' })
+                ),
+                showcase(
+                    "Stepper",
+                    "Progress through a multi-step flow.",
+                    "Ae.Stepper({ steps: ['Cart', 'Address', 'Payment'], current: 1 })",
+                    Aetheria.Ae.Stepper({ steps: ['Cart', 'Address', 'Payment'], current: 1 })
+                ),
+                showcase(
+                    "Chips",
+                    "Removable tags.",
+                    "Ae.Chips({ items: ['Design', 'Frontend', 'QA'] })",
+                    Aetheria.Ae.Chips({ items: ['Design', 'Frontend', 'QA'] })
+                ),
+                showcase(
+                    "FileUpload",
+                    "File picker with drag and drop and a size limit.",
+                    "Ae.FileUpload({ maxSize: 2 * 1024 * 1024 })",
+                    Aetheria.Ae.FileUpload({ maxSize: 2 * 1024 * 1024 })
+                ),
+                showcase(
+                    "Toast notifications",
+                    "notify() announces a message and dismisses itself.",
+                    "import { notify } from './aetheria-ui.js';\n\nnotify('Saved', { variant: 'success' });",
+                    Aetheria.Ae.Button({ label: 'Show toast', onclick: () => Aetheria.notify('Changes saved', { variant: 'success' }) })
+                ),
+                showcase(
+                    "DataGrid export",
+                    "Set exportable to download the filtered, sorted rows as CSV.",
+                    "Ae.DataGrid({ exportable: true, columns, rows })",
+                    Aetheria.Ae.DataGrid({ exportable: true, pageable: true, pageSize: 5, columns: [{ key: 'name', label: 'Name' }, { key: 'role', label: 'Role' }], rows: users })
+                ),
+                showcase(
                     "PDF Viewer & Export",
                     "Vector document preview container with instant print/export trigger.",
                     `import { Ae } from "./aetheria-ui.js";
