@@ -1734,7 +1734,9 @@ function nextPage() {
                 div(css`jetz-bench-tradeoff jetz-reveal`,
                     strong('Where Jetz is behind'),
                     p(`Building rows costs more than the best of React and Vue on ${behind.map(op => op.label.split(' · ')[0].toLowerCase()).join(', ')}. `
-                        + `Holding 10,000 rows takes ${heapMb.jetz} MB of heap, against ${heapMb.react} MB for React and ${heapMb.vue} MB for Vue: fine-grained updates keep state per row.`)
+                        + (heapMb.jetz > Math.min(heapMb.react, heapMb.vue)
+                            ? `Holding 10,000 rows takes ${heapMb.jetz} MB of heap, against ${heapMb.react} MB for React and ${heapMb.vue} MB for Vue: fine-grained updates keep state per row.`
+                            : ''))
                 ),
 
                 p(css`jetz-bench-source`,
